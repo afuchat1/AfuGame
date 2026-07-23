@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, Platform, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
+import { GameMode, DriftScore } from './types';
 
 export interface HUDData {
   speed: number; // km/h
@@ -14,18 +15,26 @@ export interface HUDData {
   time: number; // total elapsed seconds
   lapTime: number; // current lap seconds
   bestLapTime: number;
+  // Mode-specific
+  driftScore?: DriftScore;
+  dragState?: 'staging' | 'countdown' | 'racing' | 'finished';
+  dragTime?: number;
+  topSpeed?: number;
 }
 
 interface Props {
   data: HUDData;
+  mode: GameMode;
   onPause: () => void;
   onCameraSwitch: () => void;
   cameraLabel: string;
   showFPS?: boolean;
   fps?: number;
+  weather?: string;
 }
 
 function formatTime(s: number): string {
+  if (!s || s === Infinity) return '--:--.--';
   const m = Math.floor(s / 60);
   const sec = Math.floor(s % 60);
   const ms = Math.floor((s % 1) * 100);
@@ -39,49 +48,124 @@ function positionSuffix(pos: number): string {
   return 'TH';
 }
 
-export default function GameHUD({ data, onPause, onCameraSwitch, cameraLabel, showFPS, fps }: Props) {
+function formatScore(n: number): string {
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
+  return Math.floor(n).toString();
+}
+
+function WeatherIcon({ weather, color }: { weather?: string; color: string }) {
+  const iconMap: Record<string, string> = {
+    rain: 'weather-rainy',
+    heavy_rain: 'weather-pouring',
+    fog: 'weather-fog',
+    night: 'weather-night',
+    cloudy: 'weather-cloudy',
+    sunny: 'weather-sunny',
+  };
+  const icon = iconMap[weather ?? ''] ?? 'weather-sunny';
+  return <MaterialCommunityIcons name={icon as any} size={14} color={color} />;
+}
+
+export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLabel, showFPS, fps, weather }: Props) {
   const colors = useColors();
   const rpmPct = Math.min(data.rpm / 8500, 1);
-  const isRedline = data.rpm > 7000;
-
+  const isRedline = data.rpm > 7200;
   const rpmColor = isRedline ? colors.primary : colors.accent;
+
+  const isDriftMode = mode === 'drift';
+  const isDragMode = mode === 'drag';
+  const isTimeTrial = mode === 'timetrial';
+  const isFreeDrive = mode === 'freedrive';
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
 
-      {/* TOP BAR */}
+      {/* ── TOP BAR ─────────────────────────────────────────────── */}
       <View style={styles.topBar}>
-        <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
-          <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>LAP</Text>
-          <Text style={[styles.lapValue, { color: colors.foreground }]}>
-            {data.lap}/{data.totalLaps}
-          </Text>
-        </View>
-
-        <View style={[styles.hudPanel, styles.timePanel, { backgroundColor: colors.hudBg }]}>
-          <Text style={[styles.lapTimeValue, { color: colors.foreground }]}>
-            {formatTime(data.lapTime)}
-          </Text>
-          {data.bestLapTime < Infinity && (
-            <Text style={[styles.bestTime, { color: colors.gold }]}>
-              Best {formatTime(data.bestLapTime)}
+        {/* Lap / Mode info */}
+        {!isDriftMode && !isDragMode && !isFreeDrive && (
+          <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
+            <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>
+              {isTimeTrial ? 'TRIAL' : 'LAP'}
             </Text>
-          )}
-        </View>
-
-        <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
-          <Text style={[styles.posNumber, { color: colors.primary }]}>
-            {data.position}
-            <Text style={[styles.posSuffix, { color: colors.mutedForeground }]}>
-              {positionSuffix(data.position)}
+            <Text style={[styles.lapValue, { color: colors.foreground }]}>
+              {isTimeTrial ? `${data.lap}` : `${data.lap}/${data.totalLaps}`}
             </Text>
-          </Text>
-          <Text style={[styles.posOfTotal, { color: colors.mutedForeground }]}>
-            of {data.totalCars}
-          </Text>
-        </View>
+          </View>
+        )}
 
+        {isDriftMode && (
+          <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
+            <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>DRIFT</Text>
+            <Text style={[styles.lapValue, { color: colors.accent }]}>
+              {formatTime(data.time)}
+            </Text>
+          </View>
+        )}
+
+        {isDragMode && (
+          <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
+            <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>DRAG</Text>
+            <Text style={[styles.lapValue, { color: colors.foreground }]}>
+              {data.dragState === 'racing' ? formatTime(data.dragTime ?? 0) : '--'}
+            </Text>
+          </View>
+        )}
+
+        {/* Lap time */}
+        {!isDragMode && !isDriftMode && (
+          <View style={[styles.hudPanel, styles.timePanel, { backgroundColor: colors.hudBg }]}>
+            <Text style={[styles.lapTimeValue, { color: colors.foreground }]}>
+              {formatTime(data.lapTime)}
+            </Text>
+            {data.bestLapTime < Infinity && (
+              <Text style={[styles.bestTime, { color: colors.gold }]}>
+                Best {formatTime(data.bestLapTime)}
+              </Text>
+            )}
+          </View>
+        )}
+
+        {/* Position (hidden in some modes) */}
+        {!isDriftMode && !isFreeDrive && !isDragMode && !isTimeTrial && (
+          <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
+            <Text style={[styles.posNumber, { color: colors.primary }]}>
+              {data.position}
+              <Text style={[styles.posSuffix, { color: colors.mutedForeground }]}>
+                {positionSuffix(data.position)}
+              </Text>
+            </Text>
+            <Text style={[styles.posOfTotal, { color: colors.mutedForeground }]}>
+              of {data.totalCars}
+            </Text>
+          </View>
+        )}
+
+        {/* Time trial: position-sized block for best time */}
+        {isTimeTrial && (
+          <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
+            <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>BEST</Text>
+            <Text style={[styles.bestTimeBlock, { color: colors.gold }]}>
+              {data.bestLapTime < Infinity ? formatTime(data.bestLapTime) : '--'}
+            </Text>
+          </View>
+        )}
+
+        {/* Top-right controls */}
         <View style={styles.topRight}>
+          {showFPS && fps !== undefined && (
+            <View style={[styles.fpsBadge, { backgroundColor: colors.hudBg }]}>
+              <Text style={[styles.fpsText, { color: fps >= 30 ? colors.success : colors.primary }]}>
+                {fps}fps
+              </Text>
+            </View>
+          )}
+          {weather && weather !== 'sunny' && (
+            <View style={[styles.iconBtn, { backgroundColor: colors.hudBg }]}>
+              <WeatherIcon weather={weather} color={colors.foreground} />
+            </View>
+          )}
           <TouchableOpacity
             onPress={onCameraSwitch}
             style={[styles.iconBtn, { backgroundColor: colors.hudBg }]}
@@ -99,48 +183,95 @@ export default function GameHUD({ data, onPause, onCameraSwitch, cameraLabel, sh
         </View>
       </View>
 
-      {/* BOTTOM: Speed + Gear + RPM Bar */}
+      {/* ── DRIFT SCORE PANEL (drift mode) ───────────────────────── */}
+      {isDriftMode && data.driftScore && (
+        <View style={styles.driftPanel} pointerEvents="none">
+          {/* Total */}
+          <Text style={[styles.driftTotal, { color: colors.accent }]}>
+            {formatScore(data.driftScore.totalScore)}
+          </Text>
+          {/* Multiplier */}
+          <View style={[styles.multiplierBadge, { borderColor: colors.accent }]}>
+            <Text style={[styles.multiplierText, { color: colors.accent }]}>
+              ×{data.driftScore.multiplier}
+            </Text>
+          </View>
+          {/* Active drift */}
+          {data.driftScore.isActive && (
+            <Text style={[styles.driftActive, { color: colors.gold }]}>
+              +{formatScore(data.driftScore.currentDrift)}
+            </Text>
+          )}
+          {/* Combo */}
+          {data.driftScore.combo > 1 && (
+            <Text style={[styles.comboText, { color: colors.primary }]}>
+              COMBO ×{data.driftScore.combo}
+            </Text>
+          )}
+        </View>
+      )}
+
+      {/* ── DRAG RACE INFO (drag mode) ───────────────────────────── */}
+      {isDragMode && (
+        <View style={styles.dragInfo} pointerEvents="none">
+          {data.dragState === 'racing' && (
+            <View style={[styles.dragTimeBox, { backgroundColor: colors.hudBg, borderColor: colors.accent }]}>
+              <Text style={[styles.dragTimeLabel, { color: colors.mutedForeground }]}>ELAPSED</Text>
+              <Text style={[styles.dragTimeValue, { color: colors.accent }]}>
+                {formatTime(data.dragTime ?? 0)}
+              </Text>
+            </View>
+          )}
+          {data.topSpeed != null && data.topSpeed > 0 && (
+            <View style={[styles.dragTopBox, { backgroundColor: colors.hudBg }]}>
+              <Text style={[styles.dragTimeLabel, { color: colors.mutedForeground }]}>TOP</Text>
+              <Text style={[styles.dragTopValue, { color: colors.foreground }]}>
+                {Math.round(data.topSpeed)} <Text style={{ fontSize: 10 }}>km/h</Text>
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* ── BOTTOM: Speed + Gear + RPM Bar ──────────────────────── */}
       <View style={styles.bottomBar} pointerEvents="none">
+        {/* Speed */}
         <View style={[styles.speedBlock, { backgroundColor: colors.hudBg }]}>
           <Text style={[styles.speedValue, { color: colors.foreground }]}>
-            {Math.round(data.speed)}
+            {Math.round(Math.abs(data.speed))}
           </Text>
           <Text style={[styles.speedUnit, { color: colors.mutedForeground }]}>KM/H</Text>
         </View>
 
+        {/* Gear */}
         <View style={[styles.gearBlock, { backgroundColor: colors.hudBg }]}>
+          <Text style={[styles.gearLabel, { color: colors.mutedForeground }]}>GEAR</Text>
           <Text style={[styles.gearValue, { color: isRedline ? colors.primary : colors.foreground }]}>
             {data.gear}
           </Text>
-          <Text style={[styles.gearLabel, { color: colors.mutedForeground }]}>GEAR</Text>
         </View>
 
-        <View style={[styles.rpmBlock, { backgroundColor: colors.hudBg }]}>
-          <View style={[styles.rpmTrack, { backgroundColor: colors.border }]}>
+        {/* RPM bar */}
+        <View style={[styles.rpmBarOuter, { backgroundColor: colors.hudBg }]}>
+          <Text style={[styles.rpmLabel, { color: colors.mutedForeground }]}>RPM</Text>
+          <View style={styles.rpmTrack}>
             <View
               style={[
                 styles.rpmFill,
                 {
                   width: `${rpmPct * 100}%` as any,
                   backgroundColor: rpmColor,
+                  opacity: isRedline ? (Math.sin(Date.now() / 80) * 0.3 + 0.9) : 1,
                 },
               ]}
             />
+            {/* Shift indicator at 85% */}
+            <View style={[styles.shiftMarker, { left: `${85}%` as any, borderColor: colors.gold }]} />
           </View>
-          <View style={styles.rpmLabels}>
-            <Text style={[styles.rpmText, { color: colors.mutedForeground }]}>0</Text>
-            <Text style={[styles.rpmText, { color: rpmColor }]}>
-              {Math.round(data.rpm / 100) * 100}
-            </Text>
-            <Text style={[styles.rpmText, { color: colors.mutedForeground }]}>8.5K</Text>
-          </View>
+          <Text style={[styles.rpmValue, { color: colors.mutedForeground }]}>
+            {Math.round(data.rpm / 100) * 100}
+          </Text>
         </View>
-
-        {showFPS && (
-          <View style={[styles.fpsBlock, { backgroundColor: colors.hudBg }]}>
-            <Text style={[styles.fpsText, { color: colors.success }]}>{fps ?? 0} FPS</Text>
-          </View>
-        )}
       </View>
     </View>
   );
@@ -150,14 +281,12 @@ const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    paddingTop: Platform.OS === 'web' ? 67 : 6,
-    paddingBottom: 8,
-    pointerEvents: 'box-none',
-  } as any,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    paddingHorizontal: 8,
+    paddingTop: 4,
     gap: 6,
   },
   hudPanel: {
@@ -165,30 +294,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     alignItems: 'center',
+    minWidth: 52,
   },
-  timePanel: { flex: 1 },
+  timePanel: {
+    minWidth: 100,
+    flex: 1,
+  },
   lapLabel: {
     fontSize: 9,
-    fontFamily: 'Exo2_600SemiBold',
+    fontFamily: 'Exo2_700Bold',
     letterSpacing: 1,
-    textTransform: 'uppercase',
   },
   lapValue: {
     fontSize: 16,
     fontFamily: 'Exo2_900Black',
-    lineHeight: 20,
+    letterSpacing: 0.5,
   },
   lapTimeValue: {
-    fontSize: 18,
-    fontFamily: 'Exo2_900Black',
+    fontSize: 15,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 0.5,
   },
   bestTime: {
     fontSize: 9,
-    fontFamily: 'Exo2_600SemiBold',
+    fontFamily: 'Exo2_400Regular',
     letterSpacing: 0.5,
+    marginTop: 1,
+  },
+  bestTimeBlock: {
+    fontSize: 13,
+    fontFamily: 'Exo2_700Bold',
   },
   posNumber: {
-    fontSize: 20,
+    fontSize: 22,
     fontFamily: 'Exo2_900Black',
     lineHeight: 24,
   },
@@ -198,87 +336,182 @@ const styles = StyleSheet.create({
   },
   posOfTotal: {
     fontSize: 9,
-    fontFamily: 'Exo2_600SemiBold',
+    fontFamily: 'Exo2_400Regular',
   },
   topRight: {
     flexDirection: 'row',
     gap: 4,
     marginLeft: 'auto',
+    alignItems: 'center',
   },
   iconBtn: {
+    width: 32,
+    height: 32,
     borderRadius: 6,
-    padding: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  fpsBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  fpsText: {
+    fontSize: 10,
+    fontFamily: 'Exo2_700Bold',
+  },
+  // Drift Panel
+  driftPanel: {
+    position: 'absolute',
+    top: 60,
+    left: 12,
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  driftTotal: {
+    fontSize: 32,
+    fontFamily: 'Exo2_900Black',
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 4,
+  },
+  multiplierBadge: {
+    borderWidth: 1.5,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  multiplierText: {
+    fontSize: 14,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 1,
+  },
+  driftActive: {
+    fontSize: 20,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 0.5,
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 3,
+  },
+  comboText: {
+    fontSize: 12,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 2,
+  },
+  // Drag info
+  dragInfo: {
+    position: 'absolute',
+    top: 60,
+    right: 12,
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  dragTimeBox: {
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    alignItems: 'center',
+    minWidth: 100,
+  },
+  dragTimeLabel: {
+    fontSize: 9,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 1.5,
+  },
+  dragTimeValue: {
+    fontSize: 22,
+    fontFamily: 'Exo2_900Black',
+    letterSpacing: 0.5,
+  },
+  dragTopBox: {
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    alignItems: 'center',
+  },
+  dragTopValue: {
+    fontSize: 18,
+    fontFamily: 'Exo2_700Bold',
+  },
+  // Bottom
   bottomBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
+    paddingHorizontal: 8,
+    paddingBottom: Platform.OS === 'web' ? 10 : 6,
     gap: 6,
   },
   speedBlock: {
     borderRadius: 6,
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 6,
     alignItems: 'center',
-    minWidth: 70,
+    minWidth: 80,
   },
   speedValue: {
-    fontSize: 28,
+    fontSize: 36,
     fontFamily: 'Exo2_900Black',
-    lineHeight: 32,
+    lineHeight: 40,
   },
   speedUnit: {
     fontSize: 9,
-    fontFamily: 'Exo2_600SemiBold',
-    letterSpacing: 1,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 2,
+    marginTop: -2,
   },
   gearBlock: {
     borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     alignItems: 'center',
-    minWidth: 50,
+    minWidth: 44,
+  },
+  gearLabel: {
+    fontSize: 9,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 1,
   },
   gearValue: {
     fontSize: 28,
     fontFamily: 'Exo2_900Black',
     lineHeight: 32,
   },
-  gearLabel: {
-    fontSize: 9,
-    fontFamily: 'Exo2_600SemiBold',
-    letterSpacing: 1,
-  },
-  rpmBlock: {
+  rpmBarOuter: {
     flex: 1,
     borderRadius: 6,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
+  },
+  rpmLabel: {
+    fontSize: 9,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 1,
+    marginBottom: 4,
   },
   rpmTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginBottom: 3,
+    height: 10,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 5,
+    overflow: 'visible',
+    position: 'relative',
   },
   rpmFill: {
     height: '100%',
-    borderRadius: 3,
+    borderRadius: 5,
   },
-  rpmLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  shiftMarker: {
+    position: 'absolute',
+    top: -3,
+    width: 2,
+    height: 16,
+    borderLeftWidth: 1.5,
   },
-  rpmText: {
+  rpmValue: {
     fontSize: 9,
-    fontFamily: 'Exo2_600SemiBold',
-  },
-  fpsBlock: {
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  fpsText: {
-    fontSize: 10,
-    fontFamily: 'Exo2_700Bold',
+    fontFamily: 'Exo2_400Regular',
+    marginTop: 3,
+    textAlign: 'right',
   },
 });

@@ -52,6 +52,7 @@ export interface CarPhysicsState {
   z: number;
   heading: number; // radians, 0 = facing +Z
   speed: number; // m/s
+  lateralSpeed: number; // m/s sideways
   rpm: number;
   gear: number; // 1-6
   lapCount: number; // completed laps
@@ -67,15 +68,38 @@ export interface CarPhysicsState {
   gripFactor: number;
   brakeFactor: number;
   drifting: boolean;
+  driftAngle: number; // radians
+  driftTime: number; // seconds in current drift
   offTrack: boolean;
+  offTrackTime: number;
   finished: boolean;
   finishTime: number;
+  topSpeedReached: number; // km/h
   // AI only
   aiWaypointIdx: number;
   aiTargetSpeed: number;
 }
 
-export type WeatherCondition = 'sunny' | 'cloudy' | 'rain' | 'night';
+export interface DriftScore {
+  currentDrift: number;   // points in the active drift
+  totalScore: number;     // total session score
+  multiplier: number;     // x1, x2, x4, etc.
+  bestDrift: number;      // best single drift
+  combo: number;          // consecutive drifts
+  isActive: boolean;
+  lastDriftTime: number;
+}
+
+export interface DragRaceState {
+  stage: 'staging' | 'countdown' | 'racing' | 'finished';
+  countdownPhase: number; // 4 lights
+  quarterMileTime: number; // seconds to 402m
+  topSpeed: number; // km/h
+  reaction: number; // reaction time seconds
+  finished: boolean;
+}
+
+export type WeatherCondition = 'sunny' | 'cloudy' | 'rain' | 'heavy_rain' | 'fog' | 'night';
 export type Difficulty = 'easy' | 'medium' | 'hard' | 'expert';
 export type GameMode = 'quickrace' | 'career' | 'timetrial' | 'freedrive' | 'drift' | 'drag' | 'practice';
 export type CameraType = 'chase' | 'cockpit' | 'hood' | 'bumper' | 'cinematic';
@@ -88,6 +112,14 @@ export interface RaceResults {
   creditsEarned: number;
   xpEarned: number;
   raceId?: string;
+  // Mode-specific
+  driftScore?: number;
+  driftBest?: number;
+  dragTime?: number;
+  dragTopSpeed?: number;
+  dragReaction?: number;
+  topSpeedReached?: number;
+  mode?: GameMode;
 }
 
 export interface UpgradeLevel {
@@ -119,6 +151,10 @@ export interface PlayerProgress {
   dailyStreak: number;
   totalRaces: number;
   totalWins: number;
+  totalPodiums: number;
+  topSpeedRecord: number; // km/h
+  bestDriftScore: number;
+  bestDragTime: number;
 }
 
 export interface GameSettings {
@@ -130,7 +166,9 @@ export interface GameSettings {
   autoGear: boolean;
   abs: boolean;
   tcs: boolean;
+  esc: boolean; // electronic stability control
   cameraType: CameraType;
+  units: 'metric' | 'imperial';
 }
 
 export interface CareerRace {
@@ -143,23 +181,30 @@ export interface CareerRace {
   difficulty: Difficulty;
   rewards: { credits: number; xp: number };
   unlockRaceId?: string;
+  weather?: WeatherCondition;
 }
 
 export const CAREER_RACES: CareerRace[] = [
   // Rookie Cup
-  { id: 'r1', name: 'City Sprint', cup: 'Rookie Cup', trackId: 'city_circuit', laps: 3, opponents: 5, difficulty: 'easy', rewards: { credits: 800, xp: 200 } },
-  { id: 'r2', name: 'City Challenge', cup: 'Rookie Cup', trackId: 'city_circuit', laps: 5, opponents: 5, difficulty: 'easy', rewards: { credits: 1000, xp: 300 } },
-  { id: 'r3', name: 'Desert Intro', cup: 'Rookie Cup', trackId: 'desert_speedway', laps: 3, opponents: 5, difficulty: 'easy', rewards: { credits: 1200, xp: 350 } },
+  { id: 'r1', name: 'City Sprint', cup: 'Rookie Cup', trackId: 'city_circuit', laps: 2, opponents: 3, difficulty: 'easy', rewards: { credits: 600, xp: 150 } },
+  { id: 'r2', name: 'Desert Intro', cup: 'Rookie Cup', trackId: 'desert_speedway', laps: 2, opponents: 3, difficulty: 'easy', rewards: { credits: 800, xp: 200 } },
+  { id: 'r3', name: 'City Challenge', cup: 'Rookie Cup', trackId: 'city_circuit', laps: 3, opponents: 4, difficulty: 'easy', rewards: { credits: 1000, xp: 250 } },
+
   // Amateur Cup
-  { id: 'a1', name: 'City Cup', cup: 'Amateur Cup', trackId: 'city_circuit', laps: 5, opponents: 5, difficulty: 'medium', rewards: { credits: 1500, xp: 500 }, unlockRaceId: 'r3' },
-  { id: 'a2', name: 'Mountain Stage', cup: 'Amateur Cup', trackId: 'mountain_pass', laps: 3, opponents: 5, difficulty: 'medium', rewards: { credits: 1800, xp: 600 } },
-  { id: 'a3', name: 'Desert Race', cup: 'Amateur Cup', trackId: 'desert_speedway', laps: 5, opponents: 5, difficulty: 'medium', rewards: { credits: 2000, xp: 700 } },
+  { id: 'a1', name: 'Mountain Sprint', cup: 'Amateur Cup', trackId: 'mountain_pass', laps: 2, opponents: 4, difficulty: 'medium', rewards: { credits: 1200, xp: 350 }, unlockRaceId: 'r3' },
+  { id: 'a2', name: 'Neon City Night', cup: 'Amateur Cup', trackId: 'city_circuit', laps: 4, opponents: 5, difficulty: 'medium', rewards: { credits: 1500, xp: 450 }, weather: 'night' },
+  { id: 'a3', name: 'Desert Storm', cup: 'Amateur Cup', trackId: 'desert_speedway', laps: 3, opponents: 5, difficulty: 'medium', rewards: { credits: 1800, xp: 550 }, weather: 'cloudy' },
+  { id: 'a4', name: 'Alpine Pass', cup: 'Amateur Cup', trackId: 'mountain_pass', laps: 3, opponents: 5, difficulty: 'medium', rewards: { credits: 2000, xp: 650 } },
+
   // Pro Cup
-  { id: 'p1', name: 'Pro City', cup: 'Pro Cup', trackId: 'city_circuit', laps: 7, opponents: 5, difficulty: 'hard', rewards: { credits: 3000, xp: 1000 }, unlockRaceId: 'a3' },
-  { id: 'p2', name: 'Mountain Challenge', cup: 'Pro Cup', trackId: 'mountain_pass', laps: 5, opponents: 5, difficulty: 'hard', rewards: { credits: 3500, xp: 1200 } },
-  { id: 'p3', name: 'Speedway Pro', cup: 'Pro Cup', trackId: 'desert_speedway', laps: 7, opponents: 5, difficulty: 'hard', rewards: { credits: 4000, xp: 1500 } },
+  { id: 'p1', name: 'Coastal Blitz', cup: 'Pro Cup', trackId: 'highway_run', laps: 3, opponents: 5, difficulty: 'hard', rewards: { credits: 2800, xp: 900 }, unlockRaceId: 'a4' },
+  { id: 'p2', name: 'Forest Fury', cup: 'Pro Cup', trackId: 'forest_trail', laps: 3, opponents: 5, difficulty: 'hard', rewards: { credits: 3200, xp: 1100 }, weather: 'rain' },
+  { id: 'p3', name: 'Grand Prix', cup: 'Pro Cup', trackId: 'racing_circuit', laps: 4, opponents: 5, difficulty: 'hard', rewards: { credits: 3800, xp: 1400 } },
+  { id: 'p4', name: 'Mountain Rain', cup: 'Pro Cup', trackId: 'mountain_pass', laps: 4, opponents: 5, difficulty: 'hard', rewards: { credits: 4000, xp: 1500 }, weather: 'rain' },
+
   // Elite Cup
-  { id: 'e1', name: 'City Masters', cup: 'Elite Cup', trackId: 'city_circuit', laps: 10, opponents: 5, difficulty: 'expert', rewards: { credits: 6000, xp: 2000 }, unlockRaceId: 'p3' },
-  { id: 'e2', name: 'Mountain Kings', cup: 'Elite Cup', trackId: 'mountain_pass', laps: 7, opponents: 5, difficulty: 'expert', rewards: { credits: 7000, xp: 2500 } },
-  { id: 'e3', name: 'Grand Final', cup: 'Elite Cup', trackId: 'desert_speedway', laps: 10, opponents: 5, difficulty: 'expert', rewards: { credits: 10000, xp: 5000 } },
+  { id: 'e1', name: 'Night Circuit', cup: 'Elite Cup', trackId: 'racing_circuit', laps: 5, opponents: 5, difficulty: 'expert', rewards: { credits: 5500, xp: 1800 }, unlockRaceId: 'p4', weather: 'night' },
+  { id: 'e2', name: 'Foggy Forest', cup: 'Elite Cup', trackId: 'forest_trail', laps: 4, opponents: 5, difficulty: 'expert', rewards: { credits: 6500, xp: 2200 }, weather: 'fog' },
+  { id: 'e3', name: 'Highway Masters', cup: 'Elite Cup', trackId: 'highway_run', laps: 5, opponents: 5, difficulty: 'expert', rewards: { credits: 7500, xp: 2800 } },
+  { id: 'e4', name: 'Grand Final', cup: 'Elite Cup', trackId: 'racing_circuit', laps: 7, opponents: 5, difficulty: 'expert', rewards: { credits: 12000, xp: 5000 }, weather: 'night' },
 ];

@@ -8,22 +8,22 @@
     "scheme": "mobile",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
+    "platforms": ["android", "ios"],
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#070710"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.racex.simulator"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon.png",
         "backgroundColor": "#070710"
-      }
-    },
-    "web": {
-      "favicon": "./assets/images/icon.png"
+      },
+      "package": "com.racex.simulator"
     },
     "plugins": [
       [

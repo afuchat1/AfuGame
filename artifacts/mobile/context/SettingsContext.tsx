@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GameSettings } from '@/game/types';
 
-const STORAGE_KEY = '@racex_settings_v1';
+const STORAGE_KEY = '@racex_settings_v2';
 
 const DEFAULT_SETTINGS: GameSettings = {
   graphicsQuality: 'medium',
@@ -13,7 +13,9 @@ const DEFAULT_SETTINGS: GameSettings = {
   autoGear: true,
   abs: true,
   tcs: true,
+  esc: false,
   cameraType: 'chase',
+  units: 'metric',
 };
 
 interface SettingsContextValue {

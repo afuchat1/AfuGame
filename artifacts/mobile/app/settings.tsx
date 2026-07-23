@@ -1,93 +1,117 @@
 import React from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Platform, Alert,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import { useColors } from '@/hooks/useColors';
 import { useSettings } from '@/context/SettingsContext';
-import { useGame } from '@/context/GameContext';
-import { GameSettings } from '@/game/types';
+import { GameSettings, CameraType } from '@/game/types';
 
-type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
-type ControlType = 'buttons' | 'tilt';
-
-function SectionHeader({ label, colors }: { label: string; colors: any }) {
+function Section({ title, colors }: { title: string; colors: any }) {
   return (
-    <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>{label}</Text>
+    <Text style={[styles.section, { color: colors.mutedForeground }]}>{title}</Text>
   );
 }
 
-function ToggleRow({
-  icon, label, value, onToggle, colors,
-}: { icon: any; label: string; value: boolean; onToggle: (v: boolean) => void; colors: any }) {
+function ChoiceRow<T extends string>({
+  label, icon, value, options, onChange, colors,
+}: {
+  label: string;
+  icon: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (v: T) => void;
+  colors: any;
+}) {
   return (
-    <View style={[styles.row, { borderBottomColor: colors.border }]}>
-      <MaterialCommunityIcons name={icon} size={18} color={colors.accent} style={styles.rowIcon} />
-      <Text style={[styles.rowLabel, { color: colors.foreground }]}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={onToggle}
-        trackColor={{ false: colors.border, true: colors.primary }}
-        thumbColor={value ? '#fff' : colors.mutedForeground}
-      />
-    </View>
-  );
-}
-
-function VolumeRow({
-  icon, label, value, onChange, colors,
-}: { icon: any; label: string; value: number; onChange: (v: number) => void; colors: any }) {
-  const steps = [0, 0.25, 0.5, 0.75, 1.0];
-  return (
-    <View style={[styles.row, { borderBottomColor: colors.border }]}>
-      <MaterialCommunityIcons name={icon} size={18} color={colors.accent} style={styles.rowIcon} />
-      <Text style={[styles.rowLabel, { color: colors.foreground }]}>{label}</Text>
-      <View style={styles.volumeSteps}>
-        {steps.map(s => (
+    <View style={[styles.settingRow, { borderBottomColor: colors.border }]}>
+      <View style={styles.settingLabel}>
+        <MaterialCommunityIcons name={icon as any} size={16} color={colors.mutedForeground} />
+        <Text style={[styles.settingName, { color: colors.foreground }]}>{label}</Text>
+      </View>
+      <View style={styles.choiceBtns}>
+        {options.map(o => (
           <TouchableOpacity
-            key={s}
-            onPress={() => onChange(s)}
+            key={o.id}
+            onPress={() => { onChange(o.id); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
             style={[
-              styles.volStep,
-              { backgroundColor: value >= s ? colors.primary : colors.secondary, borderColor: colors.border },
+              styles.choiceBtn,
+              {
+                backgroundColor: value === o.id ? colors.primary + '22' : colors.card,
+                borderColor: value === o.id ? colors.primary : colors.border,
+              },
             ]}
-          />
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.choiceBtnText, { color: value === o.id ? colors.primary : colors.foreground }]}>
+              {o.label}
+            </Text>
+          </TouchableOpacity>
         ))}
       </View>
     </View>
   );
 }
 
-function ChoiceRow({
-  icon, label, choices, value, onChange, colors,
-}: { icon: any; label: string; choices: string[]; value: string; onChange: (v: string) => void; colors: any }) {
+function ToggleRow({
+  label, icon, value, onChange, colors, hint,
+}: {
+  label: string; icon: string; value: boolean; onChange: (v: boolean) => void; colors: any; hint?: string;
+}) {
   return (
-    <View style={[styles.choiceRow, { borderBottomColor: colors.border }]}>
-      <View style={styles.choiceHeader}>
-        <MaterialCommunityIcons name={icon} size={18} color={colors.accent} style={styles.rowIcon} />
-        <Text style={[styles.rowLabel, { color: colors.foreground }]}>{label}</Text>
+    <View style={[styles.settingRow, { borderBottomColor: colors.border }]}>
+      <View style={styles.settingLabel}>
+        <MaterialCommunityIcons name={icon as any} size={16} color={colors.mutedForeground} />
+        <View>
+          <Text style={[styles.settingName, { color: colors.foreground }]}>{label}</Text>
+          {hint && <Text style={[styles.settingHint, { color: colors.mutedForeground }]}>{hint}</Text>}
+        </View>
       </View>
-      <View style={styles.choiceBtns}>
-        {choices.map(c => (
+      <TouchableOpacity
+        onPress={() => { onChange(!value); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
+        style={[
+          styles.toggle,
+          { backgroundColor: value ? colors.primary : colors.border },
+        ]}
+        activeOpacity={0.85}
+      >
+        <View style={[
+          styles.toggleThumb,
+          { transform: [{ translateX: value ? 20 : 2 }] },
+        ]} />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function VolumeRow({
+  label, icon, value, onChange, colors,
+}: {
+  label: string; icon: string; value: number; onChange: (v: number) => void; colors: any;
+}) {
+  const steps = [0, 0.25, 0.5, 0.75, 1.0];
+  return (
+    <View style={[styles.settingRow, { borderBottomColor: colors.border }]}>
+      <View style={styles.settingLabel}>
+        <MaterialCommunityIcons name={icon as any} size={16} color={colors.mutedForeground} />
+        <Text style={[styles.settingName, { color: colors.foreground }]}>{label}</Text>
+      </View>
+      <View style={styles.volumeSteps}>
+        {steps.map(s => (
           <TouchableOpacity
-            key={c}
-            onPress={() => onChange(c)}
+            key={s}
+            onPress={() => { onChange(s); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
             style={[
-              styles.choiceBtn,
+              styles.volStep,
               {
-                backgroundColor: value === c ? colors.primary : colors.secondary,
-                borderColor: value === c ? colors.primary : colors.border,
+                backgroundColor: value >= s ? colors.primary : colors.border,
+                borderColor: value === s ? colors.primary : colors.border,
               },
             ]}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.choiceBtnText, { color: value === c ? '#fff' : colors.mutedForeground }]}>
-              {c.toUpperCase()}
-            </Text>
-          </TouchableOpacity>
+          />
         ))}
       </View>
     </View>
@@ -99,154 +123,160 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { settings, updateSetting, resetSettings } = useSettings();
-  const { progress } = useGame();
 
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
-
-  const handleReset = () => {
-    Alert.alert(
-      'Reset Settings',
-      'Reset all settings to defaults?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Reset', style: 'destructive', onPress: resetSettings },
-      ]
-    );
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: topInset + 4, borderBottomColor: colors.border }]}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
+        <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Ionicons name="arrow-back" size={22} color={colors.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: colors.foreground }]}>SETTINGS</Text>
+        <TouchableOpacity onPress={() => { resetSettings(); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); }}>
+          <Text style={[styles.resetText, { color: colors.primary }]}>RESET</Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView
-        showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: bottomInset + 20 }]}
+        showsVerticalScrollIndicator={false}
       >
         {/* Graphics */}
-        <SectionHeader label="GRAPHICS" colors={colors} />
+        <Section title="GRAPHICS" colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <ChoiceRow
-            icon="monitor"
             label="Quality"
-            choices={['low', 'medium', 'high', 'ultra']}
+            icon="image-filter-hdr"
             value={settings.graphicsQuality}
-            onChange={(v) => updateSetting('graphicsQuality', v as GraphicsQuality)}
+            options={[
+              { id: 'low', label: 'Low' },
+              { id: 'medium', label: 'Med' },
+              { id: 'high', label: 'High' },
+              { id: 'ultra', label: 'Ultra' },
+            ]}
+            onChange={v => updateSetting('graphicsQuality', v)}
             colors={colors}
           />
           <ToggleRow
-            icon="speedometer"
             label="Show FPS"
+            icon="speedometer"
             value={settings.showFPS}
-            onToggle={(v) => updateSetting('showFPS', v)}
+            onChange={v => updateSetting('showFPS', v)}
             colors={colors}
           />
         </View>
 
         {/* Controls */}
-        <SectionHeader label="CONTROLS" colors={colors} />
+        <Section title="CONTROLS" colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <ChoiceRow
-            icon="controller-classic"
-            label="Control Type"
-            choices={['buttons', 'tilt']}
+            label="Steering"
+            icon="gesture-swipe"
             value={settings.controlType}
-            onChange={(v) => updateSetting('controlType', v as ControlType)}
+            options={[
+              { id: 'buttons', label: 'Buttons' },
+              { id: 'tilt', label: 'Tilt' },
+            ]}
+            onChange={v => updateSetting('controlType', v)}
             colors={colors}
           />
           <ChoiceRow
-            icon="camera"
             label="Camera"
-            choices={['chase', 'cockpit', 'hood', 'bumper']}
+            icon="camera"
             value={settings.cameraType}
-            onChange={(v) => updateSetting('cameraType', v as GameSettings['cameraType'])}
+            options={[
+              { id: 'chase', label: 'Chase' },
+              { id: 'cockpit', label: 'Cockpit' },
+              { id: 'hood', label: 'Hood' },
+              { id: 'bumper', label: 'Bumper' },
+            ]}
+            onChange={v => updateSetting('cameraType', v as CameraType)}
             colors={colors}
           />
         </View>
 
-        {/* Driver Aids */}
-        <SectionHeader label="DRIVER AIDS" colors={colors} />
+        {/* Driving Aids */}
+        <Section title="DRIVING AIDS" colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <ToggleRow
-            icon="car-brake-alert"
-            label="ABS (Anti-lock Braking)"
-            value={settings.abs}
-            onToggle={(v) => updateSetting('abs', v)}
-            colors={colors}
-          />
-          <ToggleRow
-            icon="car-traction-control"
-            label="Traction Control"
-            value={settings.tcs}
-            onToggle={(v) => updateSetting('tcs', v)}
-            colors={colors}
-          />
-          <ToggleRow
-            icon="cog-transfer"
-            label="Automatic Gears"
+            label="Auto Gearbox"
+            icon="car-shift-pattern"
             value={settings.autoGear}
-            onToggle={(v) => updateSetting('autoGear', v)}
+            onChange={v => updateSetting('autoGear', v)}
             colors={colors}
+          />
+          <ToggleRow
+            label="ABS"
+            icon="car-brake-abs"
+            value={settings.abs}
+            onChange={v => updateSetting('abs', v)}
+            colors={colors}
+            hint="Anti-lock braking system"
+          />
+          <ToggleRow
+            label="TCS"
+            icon="car-traction-control"
+            value={settings.tcs}
+            onChange={v => updateSetting('tcs', v)}
+            colors={colors}
+            hint="Traction control system"
+          />
+          <ToggleRow
+            label="ESC"
+            icon="car-esp"
+            value={settings.esc}
+            onChange={v => updateSetting('esc', v)}
+            colors={colors}
+            hint="Electronic stability control"
           />
         </View>
 
         {/* Audio */}
-        <SectionHeader label="AUDIO" colors={colors} />
+        <Section title="AUDIO" colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <VolumeRow
+            label="SFX Volume"
             icon="volume-high"
-            label="Sound Effects"
             value={settings.sfxVolume}
-            onChange={(v) => updateSetting('sfxVolume', v)}
+            onChange={v => updateSetting('sfxVolume', v)}
             colors={colors}
           />
           <VolumeRow
+            label="Music Volume"
             icon="music"
-            label="Music"
             value={settings.musicVolume}
-            onChange={(v) => updateSetting('musicVolume', v)}
+            onChange={v => updateSetting('musicVolume', v)}
             colors={colors}
           />
         </View>
 
-        {/* About */}
-        <SectionHeader label="ABOUT" colors={colors} />
+        {/* Units */}
+        <Section title="DISPLAY" colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={[styles.row, { borderBottomColor: colors.border }]}>
-            <MaterialCommunityIcons name="information" size={18} color={colors.accent} style={styles.rowIcon} />
-            <Text style={[styles.rowLabel, { color: colors.foreground }]}>Version</Text>
-            <Text style={[styles.rowValue, { color: colors.mutedForeground }]}>1.0.0</Text>
-          </View>
-          <View style={[styles.row, { borderBottomColor: colors.border }]}>
-            <MaterialCommunityIcons name="account" size={18} color={colors.accent} style={styles.rowIcon} />
-            <Text style={[styles.rowLabel, { color: colors.foreground }]}>Total Races</Text>
-            <Text style={[styles.rowValue, { color: colors.mutedForeground }]}>{progress.totalRaces}</Text>
-          </View>
-          <View style={[styles.row, { borderBottomColor: 'transparent' }]}>
-            <MaterialCommunityIcons name="trophy" size={18} color={colors.accent} style={styles.rowIcon} />
-            <Text style={[styles.rowLabel, { color: colors.foreground }]}>Total Wins</Text>
-            <Text style={[styles.rowValue, { color: colors.gold }]}>{progress.totalWins}</Text>
-          </View>
+          <ChoiceRow
+            label="Speed Units"
+            icon="speedometer-slow"
+            value={settings.units}
+            options={[
+              { id: 'metric', label: 'KM/H' },
+              { id: 'imperial', label: 'MPH' },
+            ]}
+            onChange={v => updateSetting('units', v)}
+            colors={colors}
+          />
         </View>
 
-        {/* Reset */}
-        <TouchableOpacity
-          onPress={handleReset}
-          style={[styles.resetBtn, { backgroundColor: colors.destructive + '22', borderColor: colors.destructive }]}
-          activeOpacity={0.8}
-        >
-          <MaterialCommunityIcons name="restore" size={18} color={colors.destructive} />
-          <Text style={[styles.resetText, { color: colors.destructive }]}>RESET SETTINGS</Text>
-        </TouchableOpacity>
+        {/* Info */}
+        <View style={[styles.infoCard, { borderColor: colors.border }]}>
+          <Text style={[styles.infoTitle, { color: colors.foreground }]}>RaceX Racing Simulator</Text>
+          <Text style={[styles.infoVersion, { color: colors.mutedForeground }]}>Version 1.0.0</Text>
+          <Text style={[styles.infoSub, { color: colors.mutedForeground }]}>
+            Built on Expo + Three.js • All rights reserved
+          </Text>
+        </View>
       </ScrollView>
     </View>
   );
@@ -255,87 +285,44 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    gap: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1,
   },
-  headerTitle: { fontSize: 16, fontFamily: 'Exo2_900Black', letterSpacing: 3 },
-  content: { padding: 14 },
-  sectionHeader: {
-    fontSize: 10,
-    fontFamily: 'Exo2_700Bold',
-    letterSpacing: 2,
-    marginBottom: 6,
-    marginTop: 14,
+  headerTitle: { flex: 1, fontSize: 16, fontFamily: 'Exo2_900Black', letterSpacing: 3 },
+  resetText: { fontSize: 11, fontFamily: 'Exo2_700Bold', letterSpacing: 1 },
+  content: { paddingHorizontal: 14, paddingTop: 12, gap: 8 },
+  section: {
+    fontSize: 9, fontFamily: 'Exo2_700Bold', letterSpacing: 2.5,
+    marginTop: 4, paddingHorizontal: 2,
   },
   card: {
-    borderWidth: 1,
-    borderRadius: 10,
-    overflow: 'hidden',
-    marginBottom: 4,
+    borderWidth: 1, borderRadius: 10, overflow: 'hidden',
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderBottomWidth: 1,
+  settingRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  rowIcon: { marginRight: 12 },
-  rowLabel: { flex: 1, fontSize: 13, fontFamily: 'Exo2_600SemiBold' },
-  rowValue: { fontSize: 12, fontFamily: 'Exo2_400Regular' },
-  choiceRow: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-  },
-  choiceHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  choiceBtns: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
+  settingLabel: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  settingName: { fontSize: 13, fontFamily: 'Exo2_700Bold' },
+  settingHint: { fontSize: 9, fontFamily: 'Exo2_400Regular', marginTop: 1 },
+  choiceBtns: { flexDirection: 'row', gap: 4 },
   choiceBtn: {
-    borderWidth: 1,
-    borderRadius: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderWidth: 1, borderRadius: 5, paddingHorizontal: 8, paddingVertical: 5,
   },
-  choiceBtnText: {
-    fontSize: 10,
-    fontFamily: 'Exo2_700Bold',
-    letterSpacing: 0.5,
-  },
-  volumeSteps: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  volStep: {
-    width: 22,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1,
-  },
-  resetBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  choiceBtnText: { fontSize: 10, fontFamily: 'Exo2_700Bold' },
+  toggle: {
+    width: 44, height: 24, borderRadius: 12,
     justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 12,
-    marginTop: 16,
   },
-  resetText: {
-    fontSize: 13,
-    fontFamily: 'Exo2_700Bold',
-    letterSpacing: 1.5,
+  toggleThumb: {
+    width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff',
   },
+  volumeSteps: { flexDirection: 'row', gap: 5, alignItems: 'center' },
+  volStep: { width: 22, height: 10, borderRadius: 5, borderWidth: 1 },
+  infoCard: {
+    borderWidth: 1, borderRadius: 10, padding: 16, alignItems: 'center', gap: 4, marginTop: 8,
+  },
+  infoTitle: { fontSize: 14, fontFamily: 'Exo2_700Bold' },
+  infoVersion: { fontSize: 11, fontFamily: 'Exo2_400Regular' },
+  infoSub: { fontSize: 9, fontFamily: 'Exo2_400Regular', textAlign: 'center' },
 });

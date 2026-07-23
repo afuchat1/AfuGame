@@ -1,186 +1,278 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
 import { useColors } from '@/hooks/useColors';
 import { useGame } from '@/context/GameContext';
-import { CAREER_RACES, Difficulty } from '@/game/types';
-import { TRACKS } from '@/constants/tracks';
-import RaceButton from '@/components/RaceButton';
+import { CAREER_RACES, CareerRace } from '@/game/types';
+import { getTrackById } from '@/constants/tracks';
 
-const CUP_COLORS: Record<string, string> = {
-  'Rookie Cup': '#00CC66',
-  'Amateur Cup': '#FFBB00',
-  'Pro Cup': '#FF6600',
-  'Elite Cup': '#E8002D',
+const CUPS = ['Rookie Cup', 'Amateur Cup', 'Pro Cup', 'Elite Cup'];
+
+const WEATHER_ICONS: Record<string, string> = {
+  sunny: 'weather-sunny',
+  cloudy: 'weather-cloudy',
+  rain: 'weather-rainy',
+  heavy_rain: 'weather-pouring',
+  fog: 'weather-fog',
+  night: 'weather-night',
 };
 
-const DIFF_COLORS: Record<Difficulty, string> = {
-  easy: '#00CC66',
-  medium: '#FFBB00',
-  hard: '#FF6600',
-  expert: '#E8002D',
-};
+function RaceCard({
+  race,
+  status,
+  locked,
+  onStart,
+  colors,
+}: {
+  race: CareerRace;
+  status: 'completed' | 'failed' | 'available' | 'locked';
+  locked: boolean;
+  onStart: () => void;
+  colors: any;
+}) {
+  const track = getTrackById(race.trackId);
+  const diffColors: Record<string, string> = {
+    easy: colors.success, medium: colors.warning, hard: colors.accent, expert: colors.primary,
+  };
+
+  const borderColor =
+    status === 'completed' ? colors.success
+    : status === 'locked' ? colors.border
+    : colors.primary;
+
+  return (
+    <View
+      style={[
+        styles.raceCard,
+        {
+          backgroundColor: status === 'locked' ? colors.card + 'AA' : colors.card,
+          borderColor,
+          opacity: status === 'locked' ? 0.55 : 1,
+        },
+      ]}
+    >
+      {/* Left: track color swatch */}
+      <View
+        style={[
+          styles.raceTrackSwatch,
+          { backgroundColor: track ? `#${track.skyColor.toString(16).padStart(6, '0')}` : '#0A0A14' },
+        ]}
+      >
+        <MaterialCommunityIcons
+          name={
+            (track?.environment === 'city' ? 'city'
+            : track?.environment === 'mountains' ? 'image-filter-hdr'
+            : track?.environment === 'circuit' ? 'racing-helmet'
+            : 'terrain') as any
+          }
+          size={20}
+          color="#FFFFFF66"
+        />
+      </View>
+
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={styles.raceHeaderRow}>
+          <Text style={[styles.raceName, { color: colors.foreground }]}>{race.name}</Text>
+          {status === 'completed' && (
+            <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+          )}
+          {status === 'locked' && (
+            <Ionicons name="lock-closed" size={14} color={colors.mutedForeground} />
+          )}
+        </View>
+
+        <Text style={[styles.raceTrack, { color: colors.mutedForeground }]}>
+          {track?.name ?? race.trackId} • {race.laps} laps
+          {race.opponents ? ` • ${race.opponents} opponents` : ''}
+        </Text>
+
+        <View style={styles.raceTagRow}>
+          <View style={[styles.diffBadge, { borderColor: diffColors[race.difficulty] }]}>
+            <Text style={[styles.diffText, { color: diffColors[race.difficulty] }]}>
+              {race.difficulty.toUpperCase()}
+            </Text>
+          </View>
+          {race.weather && race.weather !== 'sunny' && (
+            <MaterialCommunityIcons
+              name={WEATHER_ICONS[race.weather] as any}
+              size={13}
+              color={colors.mutedForeground}
+            />
+          )}
+          <Text style={[styles.rewardText, { color: colors.gold }]}>
+            💰 {race.rewards.credits.toLocaleString()}
+          </Text>
+          <Text style={[styles.rewardText, { color: colors.accent }]}>
+            ⭐ {race.rewards.xp}
+          </Text>
+        </View>
+      </View>
+
+      {!locked && status !== 'completed' && (
+        <TouchableOpacity
+          onPress={onStart}
+          style={[styles.startBtn, { backgroundColor: colors.primary }]}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.startBtnText}>RACE</Text>
+        </TouchableOpacity>
+      )}
+
+      {status === 'completed' && (
+        <TouchableOpacity
+          onPress={onStart}
+          style={[styles.startBtn, { backgroundColor: colors.secondary, borderColor: colors.success, borderWidth: 1 }]}
+          activeOpacity={0.85}
+        >
+          <Text style={[styles.startBtnText, { color: colors.success }]}>RETRY</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
 
 export default function CareerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { progress } = useGame();
+  const [activeCup, setActiveCup] = useState(0);
 
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
 
-  const cups = ['Rookie Cup', 'Amateur Cup', 'Pro Cup', 'Elite Cup'];
+  const racesInCup = CAREER_RACES.filter(r => r.cup === CUPS[activeCup]);
 
-  const isRaceUnlocked = (raceId: string) => {
-    const race = CAREER_RACES.find(r => r.id === raceId);
-    if (!race) return false;
-    if (!race.unlockRaceId) return true;
-    return !!progress.careerProgress[race.unlockRaceId];
+  const getRaceStatus = (race: CareerRace): 'completed' | 'failed' | 'available' | 'locked' => {
+    const progressEntry = progress.careerProgress[race.id];
+    if (progressEntry === 'completed') return 'completed';
+    if (progressEntry === 'failed') return 'failed';
+    if (race.unlockRaceId && progress.careerProgress[race.unlockRaceId] !== 'completed') return 'locked';
+    return 'available';
   };
 
+  const getCupProgress = (cup: string) => {
+    const races = CAREER_RACES.filter(r => r.cup === cup);
+    const completed = races.filter(r => progress.careerProgress[r.id] === 'completed').length;
+    return { completed, total: races.length };
+  };
+
+  const handleStartRace = (race: CareerRace) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push({
+      pathname: '/game',
+      params: {
+        raceId: race.id,
+        mode: 'career',
+        trackId: race.trackId,
+        difficulty: race.difficulty,
+        weather: race.weather ?? 'sunny',
+        laps: String(race.laps),
+        opponents: String(race.opponents),
+      },
+    });
+  };
+
+  // Career stats
   const totalRaces = CAREER_RACES.length;
-  const completedRaces = Object.keys(progress.careerProgress).length;
-  const progressPct = totalRaces > 0 ? completedRaces / totalRaces : 0;
+  const totalCompleted = CAREER_RACES.filter(r => progress.careerProgress[r.id] === 'completed').length;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: topInset + 4, borderBottomColor: colors.border }]}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
+        <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Ionicons name="arrow-back" size={22} color={colors.foreground} />
         </TouchableOpacity>
-        <View style={{ flex: 1, paddingLeft: 12 }}>
-          <Text style={[styles.headerTitle, { color: colors.foreground }]}>CAREER MODE</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.headerTitle, { color: colors.foreground }]}>CAREER</Text>
           <Text style={[styles.headerSub, { color: colors.mutedForeground }]}>
-            {completedRaces} / {totalRaces} races completed
+            {totalCompleted}/{totalRaces} races completed
           </Text>
         </View>
-        <View style={[styles.progressCircle, { borderColor: colors.primary }]}>
-          <Text style={[styles.progressPct, { color: colors.primary }]}>
-            {Math.round(progressPct * 100)}%
-          </Text>
+        {/* Overall progress bar */}
+        <View style={[styles.overallBar, { backgroundColor: colors.border }]}>
+          <LinearGradient
+            colors={[colors.primary, colors.accent]}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+            style={[styles.overallFill, { width: `${(totalCompleted / totalRaces) * 100}%` as any }]}
+          />
         </View>
       </View>
 
-      {/* Overall progress bar */}
-      <View style={[styles.progressBar, { backgroundColor: colors.border }]}>
-        <View style={[styles.progressFill, {
-          width: `${progressPct * 100}%` as any,
-          backgroundColor: colors.primary,
-        }]} />
-      </View>
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomInset + 16 }]}
-      >
-        {cups.map(cup => {
-          const cupRaces = CAREER_RACES.filter(r => r.cup === cup);
-          const cupCompleted = cupRaces.every(r => !!progress.careerProgress[r.id]);
-          const cupColor = CUP_COLORS[cup];
-
+      {/* Cup tabs */}
+      <View style={[styles.cupTabs, { borderBottomColor: colors.border }]}>
+        {CUPS.map((cup, i) => {
+          const { completed, total } = getCupProgress(cup);
+          const isActive = activeCup === i;
+          const isComplete = completed === total;
           return (
-            <View key={cup} style={styles.cupSection}>
-              {/* Cup header */}
-              <View style={styles.cupHeader}>
-                <View style={[styles.cupIcon, { backgroundColor: cupColor + '22', borderColor: cupColor }]}>
-                  <MaterialCommunityIcons name="trophy" size={18} color={cupColor} />
-                </View>
-                <Text style={[styles.cupName, { color: cupCompleted ? cupColor : colors.foreground }]}>
-                  {cup}
-                </Text>
-                {cupCompleted && (
-                  <View style={[styles.completedBadge, { backgroundColor: cupColor + '22', borderColor: cupColor }]}>
-                    <Text style={[styles.completedText, { color: cupColor }]}>COMPLETE</Text>
-                  </View>
-                )}
-              </View>
+            <TouchableOpacity
+              key={cup}
+              onPress={() => setActiveCup(i)}
+              style={[
+                styles.cupTab,
+                {
+                  borderBottomColor: isActive ? colors.primary : 'transparent',
+                  borderBottomWidth: 2,
+                },
+              ]}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.cupName, {
+                color: isActive ? colors.primary : isComplete ? colors.success : colors.mutedForeground,
+                fontFamily: isActive ? 'Exo2_700Bold' : 'Exo2_400Regular',
+              }]}>
+                {cup.replace(' Cup', '')}
+              </Text>
+              <Text style={[styles.cupProgress, { color: isComplete ? colors.success : colors.mutedForeground }]}>
+                {completed}/{total}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
 
-              {/* Races */}
-              <View style={styles.raceGrid}>
-                {cupRaces.map((race, i) => {
-                  const track = TRACKS.find(t => t.id === race.trackId);
-                  const unlocked = isRaceUnlocked(race.id);
-                  const completed = !!progress.careerProgress[race.id];
-                  const diffColor = DIFF_COLORS[race.difficulty];
+      {/* Race list */}
+      <ScrollView
+        contentContainerStyle={[styles.raceList, { paddingBottom: bottomInset + 20 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Cup header */}
+        <View style={styles.cupHeader}>
+          <MaterialCommunityIcons
+            name={activeCup === 3 ? 'trophy-award' : activeCup === 2 ? 'trophy-variant' : activeCup === 1 ? 'medal' : 'cup'}
+            size={28}
+            color={activeCup === 3 ? colors.gold : activeCup === 2 ? colors.accent : activeCup === 1 ? colors.warning : colors.success}
+          />
+          <View>
+            <Text style={[styles.cupTitle, { color: colors.foreground }]}>{CUPS[activeCup]}</Text>
+            <Text style={[styles.cupDesc, { color: colors.mutedForeground }]}>
+              {activeCup === 0 ? 'Learn the basics and earn your first wins'
+               : activeCup === 1 ? 'Compete against tougher opponents on challenging tracks'
+               : activeCup === 2 ? 'Professional-level racing across all environments'
+               : 'The ultimate test. Prove you are the best.'}
+            </Text>
+          </View>
+        </View>
 
-                  return (
-                    <View
-                      key={race.id}
-                      style={[
-                        styles.raceCard,
-                        {
-                          backgroundColor: colors.card,
-                          borderColor: completed ? colors.success : unlocked ? colors.border : colors.border,
-                          opacity: unlocked ? 1 : 0.45,
-                        },
-                      ]}
-                    >
-                      {/* Number */}
-                      <View style={[styles.raceNum, { backgroundColor: completed ? colors.success + '33' : colors.secondary }]}>
-                        {completed ? (
-                          <Ionicons name="checkmark" size={14} color={colors.success} />
-                        ) : (
-                          <Text style={[styles.raceNumText, { color: unlocked ? colors.foreground : colors.mutedForeground }]}>
-                            {i + 1}
-                          </Text>
-                        )}
-                      </View>
-
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.raceName, { color: colors.foreground }]}>{race.name}</Text>
-                        <Text style={[styles.raceTrack, { color: colors.mutedForeground }]}>
-                          {track?.name ?? race.trackId} • {race.laps} laps
-                        </Text>
-                        <View style={styles.raceTagRow}>
-                          <View style={[styles.diffTag, { borderColor: diffColor }]}>
-                            <Text style={[styles.diffTagText, { color: diffColor }]}>
-                              {race.difficulty.toUpperCase()}
-                            </Text>
-                          </View>
-                          <Text style={[styles.rewardTag, { color: colors.gold }]}>
-                            +{race.rewards.credits.toLocaleString()}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {unlocked && !completed && (
-                        <TouchableOpacity
-                          onPress={() => router.push({
-                            pathname: '/game',
-                            params: {
-                              trackId: race.trackId,
-                              difficulty: race.difficulty,
-                              weather: 'sunny',
-                              laps: String(race.laps),
-                              opponents: String(race.opponents),
-                              mode: 'career',
-                              raceId: race.id,
-                            },
-                          })}
-                          style={[styles.racePlayBtn, { backgroundColor: colors.primary }]}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="play" size={14} color="#fff" />
-                        </TouchableOpacity>
-                      )}
-
-                      {!unlocked && (
-                        <Ionicons name="lock-closed" size={16} color={colors.mutedForeground} />
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
+        {racesInCup.map(race => {
+          const status = getRaceStatus(race);
+          return (
+            <RaceCard
+              key={race.id}
+              race={race}
+              status={status}
+              locked={status === 'locked'}
+              onStart={() => handleStartRace(race)}
+              colors={colors}
+            />
           );
         })}
       </ScrollView>
@@ -191,82 +283,55 @@ export default function CareerScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1,
   },
   headerTitle: { fontSize: 16, fontFamily: 'Exo2_900Black', letterSpacing: 3 },
-  headerSub: { fontSize: 11, fontFamily: 'Exo2_400Regular', marginTop: 2 },
-  progressCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerSub: { fontSize: 10, fontFamily: 'Exo2_400Regular', marginTop: 2 },
+  overallBar: { width: 60, height: 4, borderRadius: 2, overflow: 'hidden' },
+  overallFill: { height: '100%' },
+  cupTabs: {
+    flexDirection: 'row', borderBottomWidth: 1,
   },
-  progressPct: { fontSize: 12, fontFamily: 'Exo2_700Bold' },
-  progressBar: { height: 2 },
-  progressFill: { height: '100%' },
-  content: { padding: 14 },
-  cupSection: { marginBottom: 20 },
+  cupTab: {
+    flex: 1, alignItems: 'center', paddingVertical: 10, gap: 2,
+  },
+  cupName: { fontSize: 11, letterSpacing: 1 },
+  cupProgress: { fontSize: 9, fontFamily: 'Exo2_400Regular' },
+  raceList: { paddingHorizontal: 12, paddingTop: 12, gap: 8 },
   cupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    marginBottom: 8, paddingHorizontal: 4,
   },
-  cupIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cupName: { fontSize: 14, fontFamily: 'Exo2_700Bold', letterSpacing: 1, flex: 1 },
-  completedBadge: {
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  completedText: { fontSize: 9, fontFamily: 'Exo2_700Bold', letterSpacing: 0.5 },
-  raceGrid: { gap: 6 },
+  cupTitle: { fontSize: 16, fontFamily: 'Exo2_900Black', letterSpacing: 2 },
+  cupDesc: { fontSize: 10, fontFamily: 'Exo2_400Regular', marginTop: 2 },
   raceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 10,
+    flexDirection: 'row', alignItems: 'center',
+    borderWidth: 1, borderRadius: 8, overflow: 'hidden',
     gap: 10,
   },
-  raceNum: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
+  raceTrackSwatch: {
+    width: 52, alignSelf: 'stretch',
+    alignItems: 'center', justifyContent: 'center',
   },
-  raceNumText: { fontSize: 12, fontFamily: 'Exo2_700Bold' },
-  raceName: { fontSize: 13, fontFamily: 'Exo2_700Bold', marginBottom: 2 },
-  raceTrack: { fontSize: 10, fontFamily: 'Exo2_400Regular', marginBottom: 4 },
-  raceTagRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  diffTag: {
-    borderWidth: 1,
-    borderRadius: 3,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+  raceHeaderRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
   },
-  diffTagText: { fontSize: 9, fontFamily: 'Exo2_700Bold', letterSpacing: 0.5 },
-  rewardTag: { fontSize: 11, fontFamily: 'Exo2_700Bold' },
-  racePlayBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+  raceName: { fontSize: 13, fontFamily: 'Exo2_700Bold' },
+  raceTrack: { fontSize: 10, fontFamily: 'Exo2_400Regular' },
+  raceTagRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+  },
+  diffBadge: {
+    borderWidth: 1, borderRadius: 3, paddingHorizontal: 5, paddingVertical: 1,
+  },
+  diffText: { fontSize: 8, fontFamily: 'Exo2_700Bold', letterSpacing: 0.5 },
+  rewardText: { fontSize: 10, fontFamily: 'Exo2_700Bold' },
+  startBtn: {
+    paddingHorizontal: 14, paddingVertical: 10,
+    marginRight: 8, borderRadius: 6, alignItems: 'center',
+  },
+  startBtnText: {
+    fontSize: 11, fontFamily: 'Exo2_900Black', color: '#fff', letterSpacing: 1,
   },
 });

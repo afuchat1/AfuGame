@@ -2,6 +2,30 @@ import { CarSpec } from '@/game/types';
 
 export const CARS: CarSpec[] = [
   {
+    id: 'city_hawk',
+    name: 'City Hawk',
+    brand: 'Presto',
+    horsepower: 180,
+    torque: 210,
+    weight: 1100,
+    topSpeed: 210,
+    acceleration: 7.5,
+    drivetrain: 'FWD',
+    gearRatios: [3.9, 2.3, 1.6, 1.2, 0.95, 0.78],
+    suspension: 0.55,
+    tireGrip: 0.60,
+    brakePerformance: 0.58,
+    fuelCapacity: 45,
+    color: '#3399FF',
+    price: 0,
+    unlockLevel: 1,
+    statsSpeed: 40,
+    statsAcceleration: 42,
+    statsHandling: 55,
+    statsBraking: 50,
+    description: 'Budget hatchback. Great for learning — forgiving and fun.',
+  },
+  {
     id: 'falcon_500',
     name: 'Falcon 500',
     brand: 'Apex',
@@ -17,7 +41,7 @@ export const CARS: CarSpec[] = [
     brakePerformance: 0.74,
     fuelCapacity: 60,
     color: '#CC2200',
-    price: 0,
+    price: 2500,
     unlockLevel: 1,
     statsSpeed: 72,
     statsAcceleration: 74,
@@ -61,7 +85,7 @@ export const CARS: CarSpec[] = [
     drivetrain: 'RWD',
     gearRatios: [3.8, 2.3, 1.6, 1.2, 0.95, 0.78],
     suspension: 0.68,
-    tireGrip: 0.68,
+    tireGrip: 0.64,
     brakePerformance: 0.72,
     fuelCapacity: 55,
     color: '#FF7700',
@@ -69,9 +93,33 @@ export const CARS: CarSpec[] = [
     unlockLevel: 3,
     statsSpeed: 74,
     statsAcceleration: 80,
-    statsHandling: 78,
+    statsHandling: 82,
     statsBraking: 72,
     description: 'Lightweight drifter. Loose rear for big angle slides.',
+  },
+  {
+    id: 'gt_champion',
+    name: 'GT Champion',
+    brand: 'Vero',
+    horsepower: 550,
+    torque: 510,
+    weight: 1480,
+    topSpeed: 300,
+    acceleration: 3.7,
+    drivetrain: 'AWD',
+    gearRatios: [3.3, 2.0, 1.45, 1.12, 0.88, 0.72],
+    suspension: 0.65,
+    tireGrip: 0.78,
+    brakePerformance: 0.80,
+    fuelCapacity: 65,
+    color: '#229944',
+    price: 6000,
+    unlockLevel: 3,
+    statsSpeed: 78,
+    statsAcceleration: 80,
+    statsHandling: 76,
+    statsBraking: 78,
+    description: 'Mid-range GT powerhouse. Planted and precise.',
   },
   {
     id: 'stallion_v8',
@@ -98,6 +146,30 @@ export const CARS: CarSpec[] = [
     description: 'Raw muscle power. Brutal acceleration, heavy handling.',
   },
   {
+    id: 'drift_king',
+    name: 'Drift King DK-7',
+    brand: 'Kyoto',
+    horsepower: 560,
+    torque: 510,
+    weight: 1160,
+    topSpeed: 275,
+    acceleration: 3.6,
+    drivetrain: 'RWD',
+    gearRatios: [4.0, 2.5, 1.7, 1.3, 1.0, 0.82],
+    suspension: 0.80,
+    tireGrip: 0.55,
+    brakePerformance: 0.76,
+    fuelCapacity: 52,
+    color: '#CC0066',
+    price: 9500,
+    unlockLevel: 5,
+    statsSpeed: 70,
+    statsAcceleration: 82,
+    statsHandling: 95,
+    statsBraking: 75,
+    description: 'Built for sideways action. Maximum drift angle guaranteed.',
+  },
+  {
     id: 'viper_x8',
     name: 'Viper X8',
     brand: 'Zephyr',
@@ -120,6 +192,30 @@ export const CARS: CarSpec[] = [
     statsHandling: 85,
     statsBraking: 88,
     description: 'Supercar. AWD precision with savage power delivery.',
+  },
+  {
+    id: 'dragster_pro',
+    name: 'Dragster Pro',
+    brand: 'Bauer',
+    horsepower: 1200,
+    torque: 980,
+    weight: 1100,
+    topSpeed: 420,
+    acceleration: 1.8,
+    drivetrain: 'RWD',
+    gearRatios: [2.5, 1.6, 1.2, 0.95, 0.80, 0.65],
+    suspension: 0.40,
+    tireGrip: 0.90,
+    brakePerformance: 0.92,
+    fuelCapacity: 40,
+    color: '#FFCC00',
+    price: 18000,
+    unlockLevel: 8,
+    statsSpeed: 99,
+    statsAcceleration: 99,
+    statsHandling: 45,
+    statsBraking: 90,
+    description: 'Purpose-built drag machine. Insane straight-line speed.',
   },
   {
     id: 'circuit_r',
@@ -153,17 +249,29 @@ export function getCarById(id: string): CarSpec | undefined {
 
 export const UPGRADE_COSTS = [500, 1200, 2500] as const;
 
-export function getUpgradedStats(car: CarSpec, upgrades: { engine: number; turbo: number; suspension: number; tires: number; brakes: number; transmission: number }) {
+export function getUpgradedStats(
+  car: CarSpec,
+  upgrades: {
+    engine: number;
+    turbo: number;
+    suspension: number;
+    tires: number;
+    brakes: number;
+    transmission: number;
+  }
+) {
   const engineBoost = 1 + upgrades.engine * 0.08;
   const turboBoost = 1 + upgrades.turbo * 0.07;
   const suspensionBoost = 1 + upgrades.suspension * 0.06;
   const tiresBoost = 1 + upgrades.tires * 0.08;
   const brakesBoost = 1 + upgrades.brakes * 0.08;
+  const transBoost = 1 + upgrades.transmission * 0.05;
 
-  return {
-    maxSpeedMPS: (car.topSpeed / 3.6) * engineBoost * turboBoost,
-    accelFactor: (car.horsepower * 0.0012) * engineBoost * turboBoost,
-    gripFactor: car.tireGrip * tiresBoost * suspensionBoost,
-    brakeFactor: car.brakePerformance * brakesBoost,
-  };
+  const topSpeedKph = car.topSpeed * engineBoost * turboBoost * transBoost;
+  const maxSpeedMPS = topSpeedKph / 3.6;
+  const accelFactor = (car.horsepower / car.weight) * engineBoost * turboBoost * transBoost * 0.18;
+  const gripFactor = car.tireGrip * tiresBoost * suspensionBoost;
+  const brakeFactor = car.brakePerformance * brakesBoost;
+
+  return { topSpeedKph, maxSpeedMPS, accelFactor, gripFactor, brakeFactor };
 }
