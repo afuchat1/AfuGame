@@ -1,8 +1,16 @@
 import React from 'react';
 import { View, Text, StyleSheet, Platform, TouchableOpacity } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import Svg, { Polyline, Circle } from 'react-native-svg';
 import { useColors } from '@/hooks/useColors';
 import { GameMode, DriftScore } from './types';
+
+export interface MinimapData {
+  trackPoints: [number, number][];
+  carX: number;
+  carZ: number;
+  carHeading: number;
+}
 
 export interface HUDData {
   speed: number; // km/h
@@ -20,6 +28,10 @@ export interface HUDData {
   dragState?: 'staging' | 'countdown' | 'racing' | 'finished';
   dragTime?: number;
   topSpeed?: number;
+  // New additions
+  fuel?: number;      // 0–1 normalized
+  health?: number;    // 0–100
+  minimap?: MinimapData;
 }
 
 interface Props {
@@ -32,6 +44,8 @@ interface Props {
   fps?: number;
   weather?: string;
 }
+
+const MINIMAP_SIZE = 84;
 
 function formatTime(s: number): string {
   if (!s || s === Infinity) return '--:--.--';
@@ -67,6 +81,66 @@ function WeatherIcon({ weather, color }: { weather?: string; color: string }) {
   return <MaterialCommunityIcons name={icon as any} size={14} color={color} />;
 }
 
+function MinimapOverlay({ data, color }: { data: MinimapData; color: string }) {
+  const { trackPoints, carX, carZ } = data;
+  if (trackPoints.length < 2) return null;
+
+  const xs = trackPoints.map(p => p[0]);
+  const zs = trackPoints.map(p => p[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minZ = Math.min(...zs);
+  const maxZ = Math.max(...zs);
+  const rangeX = maxX - minX || 1;
+  const rangeZ = maxZ - minZ || 1;
+  const range = Math.max(rangeX, rangeZ);
+  const pad = 10;
+  const scale = (MINIMAP_SIZE - pad * 2) / range;
+  const offX = (MINIMAP_SIZE - rangeX * scale) / 2;
+  const offZ = (MINIMAP_SIZE - rangeZ * scale) / 2;
+
+  const toSvg = (x: number, z: number) => ({
+    x: (x - minX) * scale + offX,
+    y: (z - minZ) * scale + offZ,
+  });
+
+  // Close the track loop
+  const closed = [...trackPoints, trackPoints[0]];
+  const trackPolyline = closed
+    .map(([x, z]) => {
+      const p = toSvg(x, z);
+      return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  const carPt = toSvg(carX, carZ);
+
+  return (
+    <View style={styles.minimapWrap}>
+      <Svg width={MINIMAP_SIZE} height={MINIMAP_SIZE}>
+        {/* Track outline */}
+        <Polyline
+          points={trackPolyline}
+          fill="none"
+          stroke="rgba(255,255,255,0.30)"
+          strokeWidth={3}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        {/* Player dot */}
+        <Circle
+          cx={carPt.x}
+          cy={carPt.y}
+          r={5}
+          fill={color}
+          stroke="rgba(255,255,255,0.9)"
+          strokeWidth={1.5}
+        />
+      </Svg>
+    </View>
+  );
+}
+
 export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLabel, showFPS, fps, weather }: Props) {
   const colors = useColors();
   const rpmPct = Math.min(data.rpm / 8500, 1);
@@ -77,6 +151,12 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
   const isDragMode = mode === 'drag';
   const isTimeTrial = mode === 'timetrial';
   const isFreeDrive = mode === 'freedrive';
+  const isPractice = mode === 'practice';
+
+  const fuel = data.fuel ?? 1;
+  const health = data.health ?? 100;
+  const fuelColor = fuel < 0.20 ? colors.primary : fuel < 0.40 ? colors.warning ?? '#FF9500' : colors.success ?? '#00C853';
+  const healthColor = health < 40 ? colors.primary : health < 70 ? colors.warning ?? '#FF9500' : colors.success ?? '#00C853';
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
@@ -84,13 +164,24 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
       {/* ── TOP BAR ─────────────────────────────────────────────── */}
       <View style={styles.topBar}>
         {/* Lap / Mode info */}
-        {!isDriftMode && !isDragMode && !isFreeDrive && (
+        {!isDriftMode && !isDragMode && !isFreeDrive && !isPractice && (
           <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
             <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>
               {isTimeTrial ? 'TRIAL' : 'LAP'}
             </Text>
             <Text style={[styles.lapValue, { color: colors.foreground }]}>
               {isTimeTrial ? `${data.lap}` : `${data.lap}/${data.totalLaps}`}
+            </Text>
+          </View>
+        )}
+
+        {(isFreeDrive || isPractice) && (
+          <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
+            <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>
+              {isPractice ? 'PRACTICE' : 'FREE'}
+            </Text>
+            <Text style={[styles.lapValue, { color: colors.accent }]}>
+              {formatTime(data.time)}
             </Text>
           </View>
         )}
@@ -114,7 +205,7 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
         )}
 
         {/* Lap time */}
-        {!isDragMode && !isDriftMode && (
+        {!isDragMode && !isDriftMode && !isFreeDrive && !isPractice && (
           <View style={[styles.hudPanel, styles.timePanel, { backgroundColor: colors.hudBg }]}>
             <Text style={[styles.lapTimeValue, { color: colors.foreground }]}>
               {formatTime(data.lapTime)}
@@ -127,8 +218,8 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
           </View>
         )}
 
-        {/* Position (hidden in some modes) */}
-        {!isDriftMode && !isFreeDrive && !isDragMode && !isTimeTrial && (
+        {/* Position */}
+        {!isDriftMode && !isFreeDrive && !isDragMode && !isTimeTrial && !isPractice && (
           <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
             <Text style={[styles.posNumber, { color: colors.primary }]}>
               {data.position}
@@ -142,7 +233,7 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
           </View>
         )}
 
-        {/* Time trial: position-sized block for best time */}
+        {/* Time trial: best time block */}
         {isTimeTrial && (
           <View style={[styles.hudPanel, { backgroundColor: colors.hudBg }]}>
             <Text style={[styles.lapLabel, { color: colors.mutedForeground }]}>BEST</Text>
@@ -183,26 +274,32 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
         </View>
       </View>
 
-      {/* ── DRIFT SCORE PANEL (drift mode) ───────────────────────── */}
+      {/* ── DAMAGE INDICATOR (top-left, only when damaged) ────────── */}
+      {health < 95 && (
+        <View style={[styles.damagePanel, { backgroundColor: colors.hudBg }]} pointerEvents="none">
+          <MaterialCommunityIcons name="car-wrench" size={11} color={healthColor} />
+          <View style={[styles.damageTrack, { backgroundColor: 'rgba(255,255,255,0.1)' }]}>
+            <View style={[styles.damageFill, { width: `${health}%` as any, backgroundColor: healthColor }]} />
+          </View>
+        </View>
+      )}
+
+      {/* ── DRIFT SCORE PANEL ───────────────────────────────────────── */}
       {isDriftMode && data.driftScore && (
         <View style={styles.driftPanel} pointerEvents="none">
-          {/* Total */}
           <Text style={[styles.driftTotal, { color: colors.accent }]}>
             {formatScore(data.driftScore.totalScore)}
           </Text>
-          {/* Multiplier */}
           <View style={[styles.multiplierBadge, { borderColor: colors.accent }]}>
             <Text style={[styles.multiplierText, { color: colors.accent }]}>
               ×{data.driftScore.multiplier}
             </Text>
           </View>
-          {/* Active drift */}
           {data.driftScore.isActive && (
             <Text style={[styles.driftActive, { color: colors.gold }]}>
               +{formatScore(data.driftScore.currentDrift)}
             </Text>
           )}
-          {/* Combo */}
           {data.driftScore.combo > 1 && (
             <Text style={[styles.comboText, { color: colors.primary }]}>
               COMBO ×{data.driftScore.combo}
@@ -211,7 +308,7 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
         </View>
       )}
 
-      {/* ── DRAG RACE INFO (drag mode) ───────────────────────────── */}
+      {/* ── DRAG RACE INFO ──────────────────────────────────────────── */}
       {isDragMode && (
         <View style={styles.dragInfo} pointerEvents="none">
           {data.dragState === 'racing' && (
@@ -233,7 +330,14 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
         </View>
       )}
 
-      {/* ── BOTTOM: Speed + Gear + RPM Bar ──────────────────────── */}
+      {/* ── MINIMAP ──────────────────────────────────────────────────── */}
+      {data.minimap && (
+        <View style={styles.minimapAnchor} pointerEvents="none">
+          <MinimapOverlay data={data.minimap} color={colors.primary} />
+        </View>
+      )}
+
+      {/* ── BOTTOM: Speed + Gear + RPM + Fuel + Damage ──────────────── */}
       <View style={styles.bottomBar} pointerEvents="none">
         {/* Speed */}
         <View style={[styles.speedBlock, { backgroundColor: colors.hudBg }]}>
@@ -251,7 +355,7 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
           </Text>
         </View>
 
-        {/* RPM bar */}
+        {/* RPM + Fuel bar */}
         <View style={[styles.rpmBarOuter, { backgroundColor: colors.hudBg }]}>
           <Text style={[styles.rpmLabel, { color: colors.mutedForeground }]}>RPM</Text>
           <View style={styles.rpmTrack}>
@@ -265,12 +369,22 @@ export default function GameHUD({ data, mode, onPause, onCameraSwitch, cameraLab
                 },
               ]}
             />
-            {/* Shift indicator at 85% */}
             <View style={[styles.shiftMarker, { left: `${85}%` as any, borderColor: colors.gold }]} />
           </View>
           <Text style={[styles.rpmValue, { color: colors.mutedForeground }]}>
             {Math.round(data.rpm / 100) * 100}
           </Text>
+
+          {/* Fuel bar */}
+          <View style={styles.fuelRow}>
+            <MaterialCommunityIcons name="fuel" size={9} color={fuelColor} />
+            <View style={[styles.fuelTrack, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
+              <View style={[styles.fuelFill, { width: `${fuel * 100}%` as any, backgroundColor: fuelColor }]} />
+            </View>
+            {fuel < 0.20 && (
+              <Text style={[styles.fuelWarning, { color: fuelColor }]}>LOW</Text>
+            )}
+          </View>
         </View>
       </View>
     </View>
@@ -360,6 +474,28 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: 'Exo2_700Bold',
   },
+  // Damage panel
+  damagePanel: {
+    position: 'absolute',
+    top: 46,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  damageTrack: {
+    width: 60,
+    height: 5,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  damageFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
   // Drift Panel
   driftPanel: {
     position: 'absolute',
@@ -434,6 +570,21 @@ const styles = StyleSheet.create({
   dragTopValue: {
     fontSize: 18,
     fontFamily: 'Exo2_700Bold',
+  },
+  // Minimap
+  minimapAnchor: {
+    position: 'absolute',
+    bottom: 96,
+    right: 8,
+  },
+  minimapWrap: {
+    width: MINIMAP_SIZE,
+    height: MINIMAP_SIZE,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    overflow: 'hidden',
   },
   // Bottom
   bottomBar: {
@@ -513,5 +664,27 @@ const styles = StyleSheet.create({
     fontFamily: 'Exo2_400Regular',
     marginTop: 3,
     textAlign: 'right',
+  },
+  // Fuel bar
+  fuelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 5,
+  },
+  fuelTrack: {
+    flex: 1,
+    height: 5,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  fuelFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  fuelWarning: {
+    fontSize: 8,
+    fontFamily: 'Exo2_700Bold',
+    letterSpacing: 1,
   },
 });

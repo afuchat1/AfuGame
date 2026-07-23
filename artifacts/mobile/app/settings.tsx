@@ -161,6 +161,38 @@ export default function SettingsScreen() {
             colors={colors}
           />
           <ToggleRow
+            label="Shadows"
+            icon="weather-sunny"
+            value={settings.shadows ?? true}
+            onChange={v => updateSetting('shadows', v)}
+            colors={colors}
+            hint="Dynamic shadows (high/ultra only)"
+          />
+          <ToggleRow
+            label="Motion Blur"
+            icon="blur"
+            value={settings.motionBlur ?? false}
+            onChange={v => updateSetting('motionBlur', v)}
+            colors={colors}
+            hint="Camera motion blur at speed"
+          />
+          <ToggleRow
+            label="Ambient Occlusion"
+            icon="circle-half-full"
+            value={settings.ambientOcclusion ?? false}
+            onChange={v => updateSetting('ambientOcclusion', v)}
+            colors={colors}
+            hint="Contact shadows (high/ultra)"
+          />
+          <ToggleRow
+            label="HDR"
+            icon="brightness-7"
+            value={settings.hdr ?? false}
+            onChange={v => updateSetting('hdr', v)}
+            colors={colors}
+            hint="High dynamic range rendering"
+          />
+          <ToggleRow
             label="Show FPS"
             icon="speedometer"
             value={settings.showFPS}
@@ -192,6 +224,7 @@ export default function SettingsScreen() {
               { id: 'cockpit', label: 'Cockpit' },
               { id: 'hood', label: 'Hood' },
               { id: 'bumper', label: 'Bumper' },
+              { id: 'cinematic', label: 'Cine' },
             ]}
             onChange={v => updateSetting('cameraType', v as CameraType)}
             colors={colors}

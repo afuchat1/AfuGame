@@ -193,6 +193,23 @@ export function updatePhysics(
     car.topSpeedReached = currentKph;
   }
 
+  // ── Fuel consumption (player only) ────────────────────────────────────────
+  if (car.isPlayer && car.fuel !== undefined && car.fuel > 0) {
+    // Full throttle drains ~1% per 6 seconds; idle ~0.03%/s
+    const drainRate = 0.001 * (0.15 + throttle * 0.85);
+    car.fuel = Math.max(0, car.fuel - drainRate * dt);
+  }
+
+  // ── Damage from hard off-track events (cosmetic) ──────────────────────────
+  if (car.isPlayer && car.health !== undefined && car.offTrack && car.speed > 14) {
+    // Gentle cosmetic damage — car never stops
+    const damageRate = (car.speed - 14) * 0.06;
+    car.health = Math.max(0, car.health - damageRate * dt);
+  } else if (car.isPlayer && car.health !== undefined && !car.offTrack && car.health < 100) {
+    // Slowly self-repair at 0.5 pts/s when back on track
+    car.health = Math.min(100, car.health + 0.5 * dt);
+  }
+
   // ── Timers ────────────────────────────────────────────────────────────────
   car.totalTime += dt;
   car.currentLapTime += dt;

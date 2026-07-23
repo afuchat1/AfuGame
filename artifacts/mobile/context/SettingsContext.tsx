@@ -16,6 +16,10 @@ const DEFAULT_SETTINGS: GameSettings = {
   esc: false,
   cameraType: 'chase',
   units: 'metric',
+  shadows: true,
+  motionBlur: false,
+  ambientOcclusion: false,
+  hdr: false,
 };
 
 interface SettingsContextValue {

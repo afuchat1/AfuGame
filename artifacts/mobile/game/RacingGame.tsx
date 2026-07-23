@@ -160,6 +160,9 @@ export default function RacingGame({
   const fpsSampleRef = useRef(0);
   const finishCallbackFiredRef = useRef(false);
   const driftScoreRef = useRef<DriftScore>(createDriftScore());
+  const headlightsOnRef = useRef(false);
+  const shiftUpRef = useRef(false);
+  const shiftDownRef = useRef(false);
 
   // For drag mode
   const dragStartTimeRef = useRef(0);
@@ -203,12 +206,34 @@ export default function RacingGame({
     return () => clearInterval(interval);
   }, [settings.controlType]);
 
+  const [headlightsOn, setHeadlightsOn] = useState(false);
+
   const switchCamera = useCallback(() => {
-    const order: CameraType[] = ['chase', 'cockpit', 'hood', 'bumper'];
+    const order: CameraType[] = ['chase', 'cockpit', 'hood', 'bumper', 'cinematic'];
     const idx = order.indexOf(cameraTypeRef.current);
     const next = order[(idx + 1) % order.length];
     cameraTypeRef.current = next;
     setCurrentCamera(next);
+  }, []);
+
+  const toggleHeadlights = useCallback(() => {
+    headlightsOnRef.current = !headlightsOnRef.current;
+    setHeadlightsOn(v => !v);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, []);
+
+  const shiftGearUp = useCallback(() => {
+    shiftUpRef.current = true;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+  }, []);
+
+  const shiftGearDown = useCallback(() => {
+    shiftDownRef.current = true;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+  }, []);
+
+  const onHorn = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
   }, []);
 
   const onContextCreate = useCallback((gl: any) => {
@@ -228,7 +253,8 @@ export default function RacingGame({
     });
     renderer.setSize(W, H);
     renderer.setPixelRatio(1);
-    renderer.shadowMap.enabled = settings.graphicsQuality === 'high' || settings.graphicsQuality === 'ultra';
+    renderer.shadowMap.enabled = settings.shadows !== false &&
+      (settings.graphicsQuality === 'high' || settings.graphicsQuality === 'ultra');
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(
@@ -408,6 +434,8 @@ export default function RacingGame({
       offTrack: false, offTrackTime: 0,
       finished: false, finishTime: 0,
       topSpeedReached: 0,
+      fuel: 1.0,
+      health: 100,
       aiWaypointIdx: 0, aiTargetSpeed: 0,
     };
     cars.push(playerCar);
@@ -442,6 +470,8 @@ export default function RacingGame({
           offTrack: false, offTrackTime: 0,
           finished: false, finishTime: 0,
           topSpeedReached: 0,
+          fuel: 1.0,
+          health: 100,
           aiWaypointIdx: 0, aiTargetSpeed: 0,
         });
       }
@@ -492,6 +522,18 @@ export default function RacingGame({
 
       if (gameStartedRef.current && !player.finished) {
         const currentGrip = getGripMultiplier(weather, player.offTrack);
+
+        // Manual gear shift
+        if (!physicsOpts.autoGear) {
+          if (shiftUpRef.current && player.gear < 6) {
+            player.gear++;
+            shiftUpRef.current = false;
+          }
+          if (shiftDownRef.current && player.gear > 1) {
+            player.gear--;
+            shiftDownRef.current = false;
+          }
+        }
 
         // Player physics
         updatePhysics(player, ctrlRef.current, dt, currentGrip, physicsOpts);
@@ -612,9 +654,23 @@ export default function RacingGame({
       } else if (camType === 'hood') {
         camera.position.set(px + Math.sin(ph) * 2.8, 1.6, pz + Math.cos(ph) * 2.8);
         camera.lookAt(new THREE.Vector3(px + Math.sin(ph) * 22, 0.5, pz + Math.cos(ph) * 22));
-      } else {
+      } else if (camType === 'bumper') {
         camera.position.set(px + Math.sin(ph) * 2.4, 0.48, pz + Math.cos(ph) * 2.4);
         camera.lookAt(new THREE.Vector3(px + Math.sin(ph) * 22, 0.4, pz + Math.cos(ph) * 22));
+      } else {
+        // Cinematic: sweeping orbiting shot
+        const orbitAngle = player.totalTime * 0.22;
+        const dist = 22 + Math.sin(player.totalTime * 0.15) * 4;
+        const height = 7 + Math.sin(player.totalTime * 0.08) * 2;
+        camera.position.lerp(
+          new THREE.Vector3(
+            px + Math.sin(ph + orbitAngle) * dist,
+            height,
+            pz + Math.cos(ph + orbitAngle) * dist
+          ),
+          0.025
+        );
+        camera.lookAt(new THREE.Vector3(px, 0.8, pz));
       }
 
       renderer.render(scene, camera);
@@ -644,6 +700,14 @@ export default function RacingGame({
           dragState: mode === 'drag' ? (dragFinishedRef.current ? 'finished' : player.speed > 0.5 ? 'racing' : 'staging') : undefined,
           dragTime: dragElapsed,
           topSpeed: player.topSpeedReached,
+          fuel: player.fuel,
+          health: player.health,
+          minimap: {
+            trackPoints: track.controlPoints,
+            carX: player.x,
+            carZ: player.z,
+            carHeading: player.heading,
+          },
         });
       }
     };
@@ -660,7 +724,7 @@ export default function RacingGame({
   }, []);
 
   const cameraLabels: Record<CameraType, string> = {
-    chase: 'CHASE', cockpit: 'COCKPIT', hood: 'HOOD', bumper: 'BUMPER', cinematic: 'TV',
+    chase: 'CHASE', cockpit: 'COCKPIT', hood: 'HOOD', bumper: 'BUMPER', cinematic: 'CINE',
   };
 
   // Weather overlay color and opacity
@@ -754,6 +818,51 @@ export default function RacingGame({
 
         <View style={{ flex: 1 }} />
 
+        {/* Horn */}
+        <TouchableOpacity
+          style={[styles.ctrlBtn, styles.hornBtn, { backgroundColor: colors.controlBg }]}
+          onPress={onHorn}
+          activeOpacity={0.7}
+        >
+          <MaterialCommunityIcons name="bugle" size={18} color={colors.foreground} />
+        </TouchableOpacity>
+
+        {/* Headlights */}
+        <TouchableOpacity
+          style={[
+            styles.ctrlBtn, styles.hornBtn,
+            { backgroundColor: headlightsOn ? 'rgba(255,220,80,0.55)' : colors.controlBg },
+          ]}
+          onPress={toggleHeadlights}
+          activeOpacity={0.7}
+        >
+          <MaterialCommunityIcons
+            name="car-light-high"
+            size={18}
+            color={headlightsOn ? '#FFDC50' : colors.foreground}
+          />
+        </TouchableOpacity>
+
+        {/* Manual gear shift buttons */}
+        {!settings.autoGear && (
+          <>
+            <TouchableOpacity
+              style={[styles.ctrlBtn, styles.hornBtn, { backgroundColor: colors.controlBg }]}
+              onPress={shiftGearUp}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.ctrlLabel, { color: colors.accent }]}>▲</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.ctrlBtn, styles.hornBtn, { backgroundColor: colors.controlBg }]}
+              onPress={shiftGearDown}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.ctrlLabel, { color: colors.mutedForeground }]}>▼</Text>
+            </TouchableOpacity>
+          </>
+        )}
+
         {/* Handbrake */}
         <TouchableOpacity
           style={[styles.ctrlBtn, styles.handbrakeBtn, { backgroundColor: colors.controlBg }]}
@@ -813,6 +922,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   steerBtn: { width: 64, height: 64 },
+  hornBtn: { width: 46, height: 46 },
   brakeBtn: { minWidth: 80, height: 72 },
   gasBtn: { minWidth: 100, height: 80 },
   handbrakeBtn: { width: 54, height: 54 },

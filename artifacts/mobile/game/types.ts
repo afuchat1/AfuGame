@@ -75,6 +75,8 @@ export interface CarPhysicsState {
   finished: boolean;
   finishTime: number;
   topSpeedReached: number; // km/h
+  fuel: number;   // 0–1 normalized fuel level (1 = full)
+  health: number; // 0–100, cosmetic damage indicator
   // AI only
   aiWaypointIdx: number;
   aiTargetSpeed: number;
@@ -169,6 +171,10 @@ export interface GameSettings {
   esc: boolean; // electronic stability control
   cameraType: CameraType;
   units: 'metric' | 'imperial';
+  shadows: boolean;
+  motionBlur: boolean;
+  ambientOcclusion: boolean;
+  hdr: boolean;
 }
 
 export interface CareerRace {

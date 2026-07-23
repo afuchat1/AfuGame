@@ -33,6 +33,7 @@ const MODES: ModeItem[] = [
   { icon: 'tire',             label: 'DRIFT',         sub: 'Score drift points',    route: '/race-setup', mode: 'drift', color: '#FF6B00' },
   { icon: 'lightning-bolt',   label: 'DRAG RACE',     sub: 'Quarter mile sprint',   route: '/race-setup', mode: 'drag', color: '#FFD700' },
   { icon: 'map-marker-path',  label: 'FREE DRIVE',    sub: 'Explore the tracks',    route: '/race-setup', mode: 'freedrive' },
+  { icon: 'school',           label: 'PRACTICE',      sub: 'No pressure, learn the track', route: '/race-setup', mode: 'practice', color: '#44AAFF' },
 ];
 
 function ModeCard({ item, index, colors }: { item: ModeItem; index: number; colors: any }) {

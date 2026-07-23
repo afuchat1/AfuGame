@@ -1,0 +1,443 @@
+# Android Racing Simulator Game Development Specification
+
+## Project Overview
+
+Develop a premium Android-only 3D racing simulation game with realistic driving physics, high-quality graphics, smooth performance, and a modern user experience. The goal is to create a game that feels professional, scalable, and enjoyable on a wide range of Android devices.
+
+The game should prioritize realistic driving rather than arcade-style gameplay. Every feature should be designed with performance, maintainability, and future expansion in mind.
+
+---
+
+# Platform
+
+* Android only
+* Build using Unity (latest stable LTS version)
+* Export as Android App Bundle (AAB)
+* Support Android 10 and above
+* ARM64 architecture
+* Landscape orientation
+
+---
+
+# Performance Requirements
+
+The game must be highly optimized.
+
+Target:
+
+* 60 FPS on mid-range devices
+* 90–120 FPS on flagship devices (where supported)
+* Fast loading times
+* Low battery usage
+* Efficient memory management
+* Object pooling for reusable objects
+* Level streaming where appropriate
+* Texture compression
+* LOD (Level of Detail)
+* Occlusion culling
+* Frustum culling
+
+---
+
+# Game Modes
+
+Implement:
+
+* Career Mode
+* Quick Race
+* Time Trial
+* Free Drive
+* Drift Challenge
+* Drag Race
+* Practice Mode
+
+Design the architecture so Multiplayer can be added later without major refactoring.
+
+---
+
+# Cars
+
+Create a modular vehicle system.
+
+Each vehicle must include:
+
+* Name
+* Brand (fictional if licensing is unavailable)
+* Horsepower
+* Torque
+* Weight
+* Top speed
+* Acceleration
+* Drivetrain (FWD, RWD, AWD)
+* Gear ratios
+* Suspension configuration
+* Tire grip
+* Brake performance
+* Fuel capacity
+* Engine sound profile
+* Vehicle statistics stored in configurable data assets
+
+Vehicle physics should feel distinct for each car.
+
+---
+
+# Vehicle Physics
+
+Implement realistic driving behavior, including:
+
+* Weight transfer
+* Tire grip simulation
+* Suspension travel
+* Wheel friction
+* Steering sensitivity
+* Aerodynamic drag
+* Downforce (for performance cars)
+* ABS
+* Traction Control
+* Electronic Stability Control
+* Manual transmission
+* Automatic transmission
+* Reverse gear
+* Handbrake
+* Drifting
+* Collision damage
+* Visual damage system
+* Different handling on wet surfaces
+
+---
+
+# Maps
+
+Create modular environments including:
+
+* City
+* Highway
+* Mountains
+* Desert
+* Forest
+* Racing Circuit
+
+Each environment should include:
+
+* AI traffic
+* Road signs
+* Buildings
+* Vegetation
+* Dynamic lighting
+* Ambient sounds
+
+---
+
+# Dynamic Weather
+
+Support:
+
+* Sunny
+* Cloudy
+* Rain
+* Heavy Rain
+* Fog
+* Night
+
+Weather should affect:
+
+* Tire grip
+* Braking distance
+* Visibility
+* Road reflections
+* Ambient audio
+
+---
+
+# Day and Night Cycle
+
+Include a smooth real-time transition between:
+
+* Morning
+* Noon
+* Evening
+* Night
+
+Lighting and shadows should update automatically.
+
+---
+
+# AI Drivers
+
+AI vehicles should:
+
+* Follow racing lines
+* Overtake intelligently
+* Defend positions
+* Recover from mistakes
+* Avoid collisions
+* Brake realistically
+* Accelerate naturally
+* Respect traffic rules in Free Drive
+* Support Easy, Medium, Hard, and Expert difficulty
+
+---
+
+# Traffic System
+
+Implement civilian traffic with:
+
+* Cars
+* Trucks
+* Buses
+* Motorcycles
+
+Traffic must:
+
+* Stop at intersections
+* Avoid collisions
+* React to the player's actions
+* Follow traffic lanes
+
+---
+
+# Camera System
+
+Provide:
+
+* Chase Camera
+* Cockpit Camera
+* Hood Camera
+* Bumper Camera
+* Cinematic Camera
+* Free Camera (Replay)
+
+Smooth camera transitions are required.
+
+---
+
+# Car Interior
+
+Each vehicle should include:
+
+* Steering wheel animation
+* Dashboard
+* Speedometer
+* RPM gauge
+* Gear indicator
+* Mirrors
+* Functional headlights
+* Indicators
+* Wipers
+* Rear-view mirror
+
+---
+
+# Controls
+
+Support:
+
+* Steering wheel
+* Tilt steering
+* Arrow buttons
+* Accelerator pedal
+* Brake pedal
+* Handbrake
+* Gear controls
+* Camera switch
+* Headlights
+* Horn
+* Pause button
+
+Controls must be fully customizable.
+
+---
+
+# Customization
+
+Players should be able to customize:
+
+Exterior:
+
+* Paint
+* Wheels
+* Spoilers
+* Body kits
+* Window tint
+
+Performance:
+
+* Engine
+* Turbo
+* Exhaust
+* ECU
+* Suspension
+* Tires
+* Brakes
+* Transmission
+
+Visual upgrades must appear immediately.
+
+---
+
+# Garage
+
+The garage should allow players to:
+
+* View owned cars
+* Rotate vehicles in 3D
+* Upgrade cars
+* Customize appearance
+* Compare statistics
+* Purchase new vehicles
+
+---
+
+# Economy
+
+Implement:
+
+* Credits
+* Experience Points
+* Player Levels
+* Daily Rewards
+* Achievements
+
+Players earn rewards by:
+
+* Winning races
+* Completing challenges
+* Daily login
+* Career progression
+
+---
+
+# Save System
+
+Save:
+
+* Player progress
+* Purchased cars
+* Upgrades
+* Career completion
+* Achievements
+* Settings
+
+Support cloud synchronization in a future update.
+
+---
+
+# Audio
+
+Include:
+
+* Realistic engine sounds
+* Tire screech
+* Turbo whistle
+* Gear shifts
+* Rain
+* Wind
+* Crowd ambience
+* Collision sounds
+
+Audio should change depending on camera position.
+
+---
+
+# User Interface
+
+The UI should be modern, minimal, and optimized for touch.
+
+Include:
+
+* Main menu
+* Garage
+* Race selection
+* Settings
+* Career map
+* Vehicle selection
+* Pause menu
+* Results screen
+* HUD
+
+HUD should display:
+
+* Speed
+* RPM
+* Gear
+* Position
+* Lap
+* Mini-map
+* Fuel
+* Damage indicator
+* Timer
+
+---
+
+# Graphics Settings
+
+Allow players to choose:
+
+* Low
+* Medium
+* High
+* Ultra
+
+Configurable options:
+
+* Texture quality
+* Shadow quality
+* Reflection quality
+* Anti-aliasing
+* Render distance
+* Motion blur
+* Ambient occlusion
+* HDR
+
+---
+
+# Architecture
+
+Use clean, modular architecture.
+
+Requirements:
+
+* Component-based systems
+* Reusable code
+* SOLID principles
+* Event-driven communication where appropriate
+* Configurable game settings
+* Minimal code duplication
+* Clear folder organization
+* Easy to maintain and extend
+
+---
+
+# Future Expansion
+
+The architecture must support future additions such as:
+
+* Online multiplayer
+* Leaderboards
+* Clubs
+* Tournaments
+* Police chase mode
+* Open-world expansion
+* New vehicles
+* Additional tracks
+* Seasonal events
+* Cloud saves
+* Cross-device progression
+
+---
+
+# Deliverables
+
+The developer should provide:
+
+* Complete Unity project
+* Clean and documented source code
+* Optimized Android build
+* Android App Bundle (AAB)
+* Documentation for setup and maintenance
+* Build instructions
+* Asset organization
+* Performance testing results
+
+The final product should deliver a polished, realistic, and highly optimized Android racing simulation that is easy to expand with new content and features over time.
+ only set up whats missing also make sure the layouts are fully for mobile android devices and with sdk 55
