@@ -18,6 +18,8 @@ import {
   buildRoadMesh, buildBarriers, getStartPositions,
 } from './trackUtils';
 import { CarPhysicsState } from './types';
+import { createCarModel, CarModel } from './models/carModel';
+import { buildWorld, World } from './world';
 import GameHUD, { HUDData } from './GameHUD';
 import { createDriftScore, updateDriftScore } from './driftScoring';
 import { getUpgradedStats } from '@/constants/cars';
@@ -44,74 +46,6 @@ interface Props {
     lapTimes: number[],
     extras?: { driftScore?: number; topSpeed?: number; dragTime?: number }
   ) => void;
-}
-
-function createCarMesh(colorHex: number): THREE.Group {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: colorHex });
-  const blackMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
-  const glassMat = new THREE.MeshLambertMaterial({ color: 0x112255, transparent: true, opacity: 0.75 });
-  const lightMat = new THREE.MeshLambertMaterial({ color: 0xFFFFDD, emissive: 0xFFFF88, emissiveIntensity: 0.6 });
-  const tailMat = new THREE.MeshLambertMaterial({ color: 0xFF0000, emissive: 0xFF0000, emissiveIntensity: 0.8 });
-  const silverMat = new THREE.MeshLambertMaterial({ color: 0xAAAAAA });
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.42, 4.0), mat);
-  body.position.y = 0.28;
-  group.add(body);
-  const under = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.1), blackMat);
-  under.position.set(0, 0.06, -1.4);
-  group.add(under);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.5, 2.0), mat);
-  cabin.position.set(0, 0.73, 0.1);
-  group.add(cabin);
-  const wind = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.42, 0.06), glassMat);
-  wind.position.set(0, 0.72, -0.95);
-  wind.rotation.x = -0.32;
-  group.add(wind);
-  const rearWin = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.38, 0.06), glassMat);
-  rearWin.position.set(0, 0.70, 1.10);
-  rearWin.rotation.x = 0.32;
-  group.add(rearWin);
-  [-1, 1].forEach(side => {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.9), glassMat);
-    sw.position.set(side * 0.8, 0.72, 0.1);
-    group.add(sw);
-  });
-  [-0.6, 0.6].forEach(x => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), blackMat);
-    post.position.set(x, 1.0, -1.78);
-    group.add(post);
-  });
-  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 0.45), blackMat);
-  spoiler.position.set(0, 1.16, -1.78);
-  group.add(spoiler);
-  const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.06, 0.3), blackMat);
-  splitter.position.set(0, 0.12, -2.02);
-  group.add(splitter);
-  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16);
-  const hubGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.25, 8);
-  [[-1.0, 1.35], [1.0, 1.35], [-1.0, -1.35], [1.0, -1.35]].forEach(([wx, wz]) => {
-    const wheel = new THREE.Mesh(wheelGeo, blackMat);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(wx, 0.34, wz);
-    group.add(wheel);
-    const hub = new THREE.Mesh(hubGeo, silverMat);
-    hub.rotation.z = Math.PI / 2;
-    hub.position.set(wx, 0.34, wz);
-    group.add(hub);
-  });
-  [[-0.62, -2.02], [0.62, -2.02]].forEach(([hx, hz]) => {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.12, 0.05), lightMat);
-    hl.position.set(hx, 0.38, hz);
-    group.add(hl);
-  });
-  [[-0.62, 2.02], [0.62, 2.02]].forEach(([tx, tz]) => {
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.10, 0.05), tailMat);
-    tl.position.set(tx, 0.38, tz);
-    group.add(tl);
-  });
-
-  return group;
 }
 
 function getWeatherFogDensity(weather: WeatherCondition, baseDensity: number): number {
@@ -152,7 +86,7 @@ export default function RacingGame({
   const gameStartedRef = useRef(false);
   const countdownRef = useRef(3);
   const carsRef = useRef<CarPhysicsState[]>([]);
-  const meshesRef = useRef<THREE.Group[]>([]);
+  const carModelsRef = useRef<CarModel[]>([]);
   const waypointsRef = useRef<THREE.Vector3[]>([]);
   const cameraTypeRef = useRef<CameraType>(settings.cameraType);
   const fpsRef = useRef(0);
@@ -347,50 +281,12 @@ export default function RacingGame({
       }
     }
 
-    // Environment objects
-    track.environmentObjects.forEach(obj => {
-      if (obj.type === 'tree') {
-        const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.3, 0.4, obj.scale * 1.5, 6),
-          new THREE.MeshLambertMaterial({ color: 0x5A3A1A })
-        );
-        trunk.position.set(obj.x, obj.scale * 0.75, obj.z);
-        scene.add(trunk);
-        const foliageColor = weather === 'rain' || weather === 'night'
-          ? new THREE.Color(obj.color).multiplyScalar(0.7).getHex()
-          : obj.color;
-        const foliage = new THREE.Mesh(
-          new THREE.SphereGeometry(obj.scale * 1.2, 8, 6),
-          new THREE.MeshLambertMaterial({ color: foliageColor })
-        );
-        foliage.position.set(obj.x, obj.scale * 1.8, obj.z);
-        scene.add(foliage);
-      } else if (obj.type === 'building') {
-        const bldg = new THREE.Mesh(
-          new THREE.BoxGeometry(obj.scale * 6, obj.scale * 8, obj.scale * 6),
-          new THREE.MeshLambertMaterial({ color: obj.color })
-        );
-        bldg.position.set(obj.x, obj.scale * 4, obj.z);
-        scene.add(bldg);
-        // Windows (emissive squares on building faces)
-        if (weather === 'night') {
-          for (let w = 0; w < 4; w++) {
-            const win = new THREE.Mesh(
-              new THREE.BoxGeometry(0.8, 0.6, 0.05),
-              new THREE.MeshLambertMaterial({ color: 0xFFEE88, emissive: 0xFFDD44, emissiveIntensity: 0.6 })
-            );
-            win.position.set(obj.x + (w % 2 - 0.5) * 3, obj.scale * (2 + Math.floor(w / 2) * 3), obj.z + obj.scale * 3 + 0.1);
-            scene.add(win);
-          }
-        }
-      } else {
-        const rock = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(obj.scale * 2, 0),
-          new THREE.MeshLambertMaterial({ color: obj.color })
-        );
-        rock.position.set(obj.x, obj.scale, obj.z);
-        scene.add(rock);
-      }
+    // Full 3D world: buildings, vegetation, street furniture and people
+    const world: World = buildWorld(scene, {
+      track,
+      geometry: trackGeo,
+      weather,
+      quality: settings.graphicsQuality,
     });
 
     const camera = new THREE.PerspectiveCamera(68, W / H, 0.1, 1500);
@@ -411,12 +307,16 @@ export default function RacingGame({
 
     const gripMult = getGripMultiplier(weather, false);
     const playerColorHex = parseInt(carColor.replace('#', ''), 16);
-    const playerMesh = createCarMesh(playerColorHex);
-    scene.add(playerMesh);
+    const playerModel = createCarModel({
+      colorHex: playerColorHex,
+      spoiler: carSpec.statsSpeed > 78,
+    });
+    scene.add(playerModel.group);
 
     const cars: CarPhysicsState[] = [];
-    const carMeshes: THREE.Group[] = [];
-    carMeshes.push(playerMesh);
+    const carModels: CarModel[] = [playerModel];
+    const carSteer: number[] = [0];
+    const carBraking: boolean[] = [false];
 
     const playerCar: CarPhysicsState = {
       x: startPositions[0].x, z: startPositions[0].z,
@@ -443,9 +343,14 @@ export default function RacingGame({
     // AI opponents (not in solo modes)
     if (mode !== 'timetrial' && mode !== 'freedrive' && mode !== 'practice' && mode !== 'drag') {
       for (let i = 0; i < numOpponents; i++) {
-        const aiMesh = createCarMesh(AI_COLORS[i % AI_COLORS.length]);
-        scene.add(aiMesh);
-        carMeshes.push(aiMesh);
+        const aiModel = createCarModel({
+          colorHex: AI_COLORS[i % AI_COLORS.length],
+          spoiler: i % 2 === 0,
+        });
+        scene.add(aiModel.group);
+        carModels.push(aiModel);
+        carSteer.push(0);
+        carBraking.push(false);
 
         const difficultyMult =
           difficulty === 'easy' ? 0.78
@@ -479,7 +384,7 @@ export default function RacingGame({
 
     initAIWaypoints(cars.filter(c => !c.isPlayer), waypointsRef.current);
     carsRef.current = cars;
-    meshesRef.current = carMeshes;
+    carModelsRef.current = carModels;
 
     // Countdown
     let countdownVal = 3;
@@ -537,6 +442,8 @@ export default function RacingGame({
 
         // Player physics
         updatePhysics(player, ctrlRef.current, dt, currentGrip, physicsOpts);
+        carSteer[0] = ctrlRef.current.steer;
+        carBraking[0] = ctrlRef.current.brake > 0.15;
 
         // AI physics
         for (let i = 1; i < crs.length; i++) {
@@ -547,6 +454,8 @@ export default function RacingGame({
           updatePhysics(ai, { ...aiCtrl, handbrake: false }, dt, aiGrip, {
             ...physicsOpts, drivetrain: 'RWD',
           });
+          carSteer[i] = aiCtrl.steer;
+          carBraking[i] = aiCtrl.brake > 0.15;
         }
 
         // Drift scoring
@@ -627,14 +536,19 @@ export default function RacingGame({
         }
       }
 
-      // Mesh updates
+      // Vehicle + world updates
       for (let i = 0; i < crs.length; i++) {
         const car = crs[i];
-        const mesh = meshesRef.current[i];
-        if (!mesh) continue;
-        mesh.position.set(car.x, 0, car.z);
-        mesh.rotation.y = car.heading + (car.driftAngle * 0.3);
+        const model = carModelsRef.current[i];
+        if (!model) continue;
+        model.group.position.set(car.x, 0, car.z);
+        model.group.rotation.y = car.heading + (car.driftAngle * 0.3);
+        model.updateWheels(car.speed * dt, carSteer[i] ?? 0);
+        model.setBrakeLights(carBraking[i] === true);
+        if (car.isPlayer) model.setHeadlights(headlightsOnRef.current);
       }
+
+      world.update(now / 1000, dt, { x: player.x, z: player.z });
 
       // Camera
       const camType = cameraTypeRef.current;

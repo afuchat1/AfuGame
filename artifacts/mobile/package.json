@@ -57,6 +57,8 @@
     "@types/three": "^0.185.1",
     "expo-gl": "~55.0.16",
     "expo-sensors": "~55.0.17",
+    "react-dom": "catalog:",
+    "react-native-web": "^0.21.4",
     "three": "^0.185.1"
   }
 }

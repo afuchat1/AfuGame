@@ -147,36 +147,43 @@ export function buildBarriers(
   const BARRIER_DIST = 10.5;
   const n = pts.length;
 
-  const leftBoxes: THREE.BoxGeometry[] = [];
-  const merged: THREE.Mesh[] = [];
-
   const mat = new THREE.MeshLambertMaterial({ color: barrierColor });
+  const posts = Math.ceil(n / 3) * 2;
 
-  // Create barrier posts every ~15 units
+  // One instanced mesh keeps the whole barrier line to a single draw call.
+  const barriers = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.5, 0.8, 2.5),
+    mat,
+    posts
+  );
+
+  const matrix = new THREE.Matrix4();
+  const quaternion = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3(1, 1, 1);
+
+  let index = 0;
   for (let i = 0; i < n; i += 3) {
     const p = pts[i];
     const norm = norms[i];
 
-    [-1, 1].forEach(side => {
-      const bx = p.x + norm.x * BARRIER_DIST * side;
-      const bz = p.z + norm.z * BARRIER_DIST * side;
-      const barrier = new THREE.Mesh(
-        new THREE.BoxGeometry(0.5, 0.8, 2.5),
-        mat
+    for (const side of [-1, 1]) {
+      position.set(
+        p.x + norm.x * BARRIER_DIST * side,
+        0.4,
+        p.z + norm.z * BARRIER_DIST * side
       );
-      barrier.position.set(bx, 0.4, bz);
-      const angle = Math.atan2(norm.x * side, norm.z * side);
-      barrier.rotation.y = angle;
-      merged.push(barrier);
-    });
+      quaternion.setFromAxisAngle(up, Math.atan2(norm.x * side, norm.z * side));
+      matrix.compose(position, quaternion, scale);
+      barriers.setMatrixAt(index++, matrix);
+    }
   }
 
-  // Group into a single merged mesh for performance
-  const group = new THREE.Group();
-  merged.forEach(m => group.add(m));
+  barriers.instanceMatrix.needsUpdate = true;
+  barriers.frustumCulled = false;
 
-  // Return as a group cast as a mesh (caller adds to scene)
-  return group as unknown as THREE.Mesh;
+  return barriers as unknown as THREE.Mesh;
 }
 
 export function getStartPositions(
